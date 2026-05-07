@@ -1,0 +1,45 @@
+# Dependencies
+node_modules/
+backend/venv/
+.venv/
+venv/
+
+# Build output
+dist/
+build/
+.vite/
+.vercel/
+
+# Runtime logs
+*.log
+*.err.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Python cache/test output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Local environment
+.env
+.env.*
+!.env.example
+backend/.env
+!backend/.env.example
+
+# Large local training artifacts and datasets
+best.pt
+*.zip
+vision/dataset/
+vision/yolov8_dataset/
+vision/runs/
+vision/*.pt
+vision/models/*.pt
+!vision/models/.gitkeep
+
+# Local generated media
+vision/sample_detection.jpg
