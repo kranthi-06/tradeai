@@ -44,7 +44,7 @@ Vercel settings:
 - Framework: `Vite`
 - Build command: `npm run build`
 - Output directory: `dist`
-- Install command: `ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm install`
+- Install command: `ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci`
 
 Optional Vercel environment variables:
 

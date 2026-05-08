@@ -1,7 +1,7 @@
 {
   "version": 2,
   "framework": "vite",
-  "installCommand": "ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm install",
+  "installCommand": "ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [

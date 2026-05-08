@@ -1,11 +1,12 @@
 """
-NeuroTrade AI — Technical Analysis Service
-Calculates technical indicators using pandas-ta.
+NeuroTrade AI - Technical Analysis Service.
+Calculates technical indicators with pandas/numpy to keep deployments lean.
 """
-import pandas as pd
-import numpy as np
-from typing import Dict, Optional
 import logging
+from typing import Dict, Optional
+
+import numpy as np
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -17,69 +18,57 @@ class TechnicalAnalysisService:
     def calculate_indicators(df: pd.DataFrame) -> Dict:
         """Calculate all technical indicators from OHLCV DataFrame."""
         try:
-            import pandas_ta as ta
-
             result = {}
+            close = df["close"].astype(float)
+            high = df["high"].astype(float) if "high" in df.columns else close
+            low = df["low"].astype(float) if "low" in df.columns else close
+            volume = df["volume"].astype(float) if "volume" in df.columns else pd.Series(0.0, index=df.index)
 
-            # RSI
-            rsi = ta.rsi(df["close"], length=14)
-            result["rsi"] = round(float(rsi.iloc[-1]), 2) if rsi is not None and not rsi.empty else None
+            rsi = TechnicalAnalysisService._rsi(close, length=14)
+            result["rsi"] = TechnicalAnalysisService._last_rounded(rsi, default=50)
 
-            # MACD
-            macd = ta.macd(df["close"])
-            if macd is not None and not macd.empty:
-                cols = macd.columns.tolist()
-                result["macd"] = {
-                    "value": round(float(macd[cols[0]].iloc[-1]), 2),
-                    "signal": round(float(macd[cols[1]].iloc[-1]), 2),
-                    "histogram": round(float(macd[cols[2]].iloc[-1]), 2),
-                }
-            else:
-                result["macd"] = {"value": 0, "signal": 0, "histogram": 0}
+            macd_line, signal_line, histogram = TechnicalAnalysisService._macd(close)
+            result["macd"] = {
+                "value": TechnicalAnalysisService._last_rounded(macd_line, default=0),
+                "signal": TechnicalAnalysisService._last_rounded(signal_line, default=0),
+                "histogram": TechnicalAnalysisService._last_rounded(histogram, default=0),
+            }
 
-            # EMA
-            ema20 = ta.ema(df["close"], length=20)
-            ema50 = ta.ema(df["close"], length=50)
-            result["ema20"] = round(float(ema20.iloc[-1]), 2) if ema20 is not None and not ema20.empty else None
-            result["ema50"] = round(float(ema50.iloc[-1]), 2) if ema50 is not None and not ema50.empty else None
+            ema20 = TechnicalAnalysisService._ema(close, length=20)
+            ema50 = TechnicalAnalysisService._ema(close, length=50)
+            result["ema20"] = TechnicalAnalysisService._last_rounded(ema20)
+            result["ema50"] = TechnicalAnalysisService._last_rounded(ema50)
 
-            # SMA 200
-            sma200 = ta.sma(df["close"], length=200)
-            result["sma200"] = round(float(sma200.iloc[-1]), 2) if sma200 is not None and len(sma200.dropna()) > 0 else None
+            sma200 = close.rolling(window=200, min_periods=200).mean()
+            result["sma200"] = TechnicalAnalysisService._last_rounded(sma200)
 
-            # ATR
-            atr = ta.atr(df["high"], df["low"], df["close"], length=14)
-            result["atr"] = round(float(atr.iloc[-1]), 2) if atr is not None and not atr.empty else None
+            atr = TechnicalAnalysisService._atr(high, low, close, length=14)
+            result["atr"] = TechnicalAnalysisService._last_rounded(atr)
 
-            # Bollinger Bands
-            bbands = ta.bbands(df["close"], length=20)
-            if bbands is not None and not bbands.empty:
-                cols = bbands.columns.tolist()
+            bbands = TechnicalAnalysisService._bollinger_bands(close, length=20)
+            if bbands:
                 result["bollinger_bands"] = {
-                    "lower": round(float(bbands[cols[0]].iloc[-1]), 2),
-                    "middle": round(float(bbands[cols[1]].iloc[-1]), 2),
-                    "upper": round(float(bbands[cols[2]].iloc[-1]), 2),
+                    "lower": TechnicalAnalysisService._last_rounded(bbands["lower"]),
+                    "middle": TechnicalAnalysisService._last_rounded(bbands["middle"]),
+                    "upper": TechnicalAnalysisService._last_rounded(bbands["upper"]),
                 }
 
-            # OBV
-            obv = ta.obv(df["close"], df["volume"])
-            result["obv"] = int(float(obv.iloc[-1])) if obv is not None and not obv.empty else None
+            obv = TechnicalAnalysisService._obv(close, volume)
+            obv_value = TechnicalAnalysisService._last_float(obv)
+            result["obv"] = int(obv_value) if obv_value is not None else None
 
-            # Stochastic RSI
-            stoch_rsi = ta.stochrsi(df["close"])
-            if stoch_rsi is not None and not stoch_rsi.empty:
-                result["stochastic_rsi"] = round(float(stoch_rsi.iloc[-1, 0]), 2)
+            stoch_rsi = TechnicalAnalysisService._stoch_rsi(close)
+            stochastic_rsi = TechnicalAnalysisService._last_rounded(stoch_rsi)
+            if stochastic_rsi is not None:
+                result["stochastic_rsi"] = stochastic_rsi
 
-            # Momentum
-            mom = ta.mom(df["close"], length=10)
-            result["momentum"] = round(float(mom.iloc[-1]), 2) if mom is not None and not mom.empty else None
+            mom = close.diff(10)
+            result["momentum"] = TechnicalAnalysisService._last_rounded(mom)
 
-            # VWAP (requires datetime index)
-            if "volume" in df.columns:
-                typical_price = (df["high"] + df["low"] + df["close"]) / 3
-                result["vwap"] = round(float((typical_price * df["volume"]).sum() / df["volume"].sum()), 2)
+            if "volume" in df.columns and volume.sum() > 0:
+                typical_price = (high + low + close) / 3
+                result["vwap"] = round(float((typical_price * volume).sum() / volume.sum()), 2)
 
-            # Derived metrics
             result["trend_direction"] = TechnicalAnalysisService._determine_trend(df, result)
             result["volatility"] = TechnicalAnalysisService._determine_volatility(result)
             result["overall_score"] = TechnicalAnalysisService._calculate_score(result)
@@ -89,6 +78,88 @@ class TechnicalAnalysisService:
         except Exception as e:
             logger.error(f"Error calculating indicators: {e}")
             return {"error": str(e)}
+
+    @staticmethod
+    def _last_float(series: pd.Series) -> Optional[float]:
+        """Return the latest finite value from a Series."""
+        if series is None or series.empty:
+            return None
+        values = series.dropna()
+        if values.empty:
+            return None
+        value = values.iloc[-1]
+        if not np.isfinite(value):
+            return None
+        return float(value)
+
+    @staticmethod
+    def _last_rounded(series: pd.Series, default: Optional[float] = None) -> Optional[float]:
+        value = TechnicalAnalysisService._last_float(series)
+        return round(value, 2) if value is not None else default
+
+    @staticmethod
+    def _ema(series: pd.Series, length: int) -> pd.Series:
+        return series.ewm(span=length, adjust=False, min_periods=length).mean()
+
+    @staticmethod
+    def _rsi(close: pd.Series, length: int = 14) -> pd.Series:
+        delta = close.diff()
+        gain = delta.clip(lower=0)
+        loss = -delta.clip(upper=0)
+        avg_gain = gain.ewm(alpha=1 / length, adjust=False, min_periods=length).mean()
+        avg_loss = loss.ewm(alpha=1 / length, adjust=False, min_periods=length).mean()
+        rs = avg_gain / avg_loss.replace(0, np.nan)
+        rsi = 100 - (100 / (1 + rs))
+        rsi = rsi.mask((avg_loss == 0) & (avg_gain > 0), 100)
+        rsi = rsi.mask((avg_gain == 0) & (avg_loss > 0), 0)
+        return rsi.fillna(50)
+
+    @staticmethod
+    def _macd(close: pd.Series):
+        fast = close.ewm(span=12, adjust=False, min_periods=12).mean()
+        slow = close.ewm(span=26, adjust=False, min_periods=26).mean()
+        macd_line = fast - slow
+        signal_line = macd_line.ewm(span=9, adjust=False, min_periods=9).mean()
+        histogram = macd_line - signal_line
+        return macd_line, signal_line, histogram
+
+    @staticmethod
+    def _atr(high: pd.Series, low: pd.Series, close: pd.Series, length: int = 14) -> pd.Series:
+        previous_close = close.shift(1)
+        true_range = pd.concat(
+            [
+                high - low,
+                (high - previous_close).abs(),
+                (low - previous_close).abs(),
+            ],
+            axis=1,
+        ).max(axis=1)
+        return true_range.ewm(alpha=1 / length, adjust=False, min_periods=length).mean()
+
+    @staticmethod
+    def _bollinger_bands(close: pd.Series, length: int = 20):
+        if len(close) < length:
+            return {}
+        middle = close.rolling(window=length, min_periods=length).mean()
+        std = close.rolling(window=length, min_periods=length).std(ddof=0)
+        return {
+            "lower": middle - (2 * std),
+            "middle": middle,
+            "upper": middle + (2 * std),
+        }
+
+    @staticmethod
+    def _obv(close: pd.Series, volume: pd.Series) -> pd.Series:
+        direction = np.sign(close.diff()).fillna(0)
+        return (direction * volume).cumsum()
+
+    @staticmethod
+    def _stoch_rsi(close: pd.Series, length: int = 14) -> pd.Series:
+        rsi = TechnicalAnalysisService._rsi(close, length=length)
+        min_rsi = rsi.rolling(window=length, min_periods=length).min()
+        max_rsi = rsi.rolling(window=length, min_periods=length).max()
+        denominator = (max_rsi - min_rsi).replace(0, np.nan)
+        return ((rsi - min_rsi) / denominator) * 100
 
     @staticmethod
     def _determine_trend(df: pd.DataFrame, indicators: Dict) -> str:
@@ -116,7 +187,6 @@ class TechnicalAnalysisService:
         atr = indicators.get("atr", 0)
         if atr is None:
             return "UNKNOWN"
-        # Simple heuristic
         if atr > 50:
             return "HIGH"
         elif atr > 25:
@@ -126,16 +196,16 @@ class TechnicalAnalysisService:
     @staticmethod
     def _calculate_score(indicators: Dict) -> float:
         """Calculate overall technical score (0-100)."""
-        score = 50  # Neutral
+        score = 50
 
         rsi = indicators.get("rsi")
         if rsi:
             if 40 < rsi < 60:
                 score += 5
             elif rsi < 30:
-                score += 15  # Oversold = buy opportunity
+                score += 15
             elif rsi > 70:
-                score -= 10  # Overbought
+                score -= 10
 
         macd_hist = indicators.get("macd", {}).get("histogram", 0)
         if macd_hist and macd_hist > 0:
@@ -151,17 +221,21 @@ class TechnicalAnalysisService:
 
         return max(0, min(100, score))
 
-
     def calculate_all(self, ohlcv_list: list) -> Dict:
         """Calculate all indicators from a list of OHLCV dicts (from market service)."""
         try:
             if not ohlcv_list or len(ohlcv_list) < 5:
-                return {"error": "Insufficient data", "rsi": 50, "macd": {"value": 0, "signal": 0, "histogram": 0},
-                        "trend_direction": "SIDEWAYS", "volatility": "MEDIUM", "overall_score": 50}
+                return {
+                    "error": "Insufficient data",
+                    "rsi": 50,
+                    "macd": {"value": 0, "signal": 0, "histogram": 0},
+                    "trend_direction": "SIDEWAYS",
+                    "volatility": "MEDIUM",
+                    "overall_score": 50,
+                }
 
             df = pd.DataFrame(ohlcv_list)
 
-            # Normalize column names
             col_map = {"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "volume"}
             df.rename(columns={k: v for k, v in col_map.items() if k in df.columns}, inplace=True)
 
@@ -172,12 +246,17 @@ class TechnicalAnalysisService:
             df.dropna(subset=["close"], inplace=True)
 
             if df.empty or len(df) < 5:
-                return {"error": "Insufficient data after cleaning", "rsi": 50, "macd": {"value": 0, "signal": 0, "histogram": 0},
-                        "trend_direction": "SIDEWAYS", "volatility": "MEDIUM", "overall_score": 50}
+                return {
+                    "error": "Insufficient data after cleaning",
+                    "rsi": 50,
+                    "macd": {"value": 0, "signal": 0, "histogram": 0},
+                    "trend_direction": "SIDEWAYS",
+                    "volatility": "MEDIUM",
+                    "overall_score": 50,
+                }
 
             result = self.calculate_indicators(df)
 
-            # Add volume ratio
             if "volume" in df.columns and len(df) >= 20:
                 avg_vol = df["volume"].iloc[-20:].mean()
                 current_vol = df["volume"].iloc[-1]
@@ -188,8 +267,14 @@ class TechnicalAnalysisService:
             return result
         except Exception as e:
             logger.error(f"Error in calculate_all: {e}")
-            return {"error": str(e), "rsi": 50, "macd": {"value": 0, "signal": 0, "histogram": 0},
-                    "trend_direction": "SIDEWAYS", "volatility": "MEDIUM", "overall_score": 50}
+            return {
+                "error": str(e),
+                "rsi": 50,
+                "macd": {"value": 0, "signal": 0, "histogram": 0},
+                "trend_direction": "SIDEWAYS",
+                "volatility": "MEDIUM",
+                "overall_score": 50,
+            }
 
 
 technical_service = TechnicalAnalysisService()
