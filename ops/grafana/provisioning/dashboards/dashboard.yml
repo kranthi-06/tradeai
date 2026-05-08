@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: NeuroTrade
+    orgId: 1
+    folder: NeuroTrade
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

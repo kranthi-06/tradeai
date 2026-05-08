@@ -18,6 +18,7 @@ const menuItems = [
   { id: 'backtest', label: 'Backtesting', icon: History },
   { id: 'risk', label: 'Risk Manager', icon: Shield },
   { id: 'alerts', label: 'Smart Alerts', icon: Zap },
+  { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
 ]
 
 const bottomItems = [

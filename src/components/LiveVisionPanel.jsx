@@ -16,7 +16,7 @@ import {
   Upload,
   Zap,
 } from 'lucide-react'
-import { apiRequest, getApiBase, shouldUseDemoStreamFallback } from '../services/api'
+import { apiRequest, getApiBase } from '../services/api'
 import { useLiveSignalStream } from '../hooks/useLiveSignalStream'
 import { normalizeSignalPayload } from '../services/normalizers'
 import { useSignalStore } from '../store'
@@ -55,17 +55,7 @@ export default function LiveVisionPanel() {
       })
       .catch(() => {
         if (disposed) return
-        if (shouldUseDemoStreamFallback()) {
-          setRuntimeStatus({
-            capabilities: {
-              screen_capture: false,
-              custom_weights: false,
-              model_file: { name: 'browser demo stream' },
-            },
-          })
-        } else {
-          setError('Backend unavailable. Start the FastAPI service for real screen capture.')
-        }
+        setError('Backend unavailable. Start the FastAPI service for real screen capture and YOLO inference.')
       })
 
     const unsubscribe = window.neuroTrade?.onLiveReadingState?.((payload) => {
@@ -99,8 +89,7 @@ export default function LiveVisionPanel() {
         setIsReading(true)
       }
     } catch (err) {
-      setError('Backend unavailable. The UI stream will keep using simulated telemetry.')
-      setIsReading((value) => !value)
+      setError(err?.message || 'Vision engine error. Check backend logs for missing capture/YOLO dependencies.')
     } finally {
       setBusy(false)
     }

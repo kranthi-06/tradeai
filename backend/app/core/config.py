@@ -1,41 +1,45 @@
 """
 NeuroTrade AI — Core Configuration
+Centralized, environment-driven settings for production runtime.
 """
 from pydantic_settings import BaseSettings
 from pydantic import field_validator
 from typing import List
-import os
 
 
 class Settings(BaseSettings):
     # Application
     APP_NAME: str = "NeuroTrade AI"
-    APP_VERSION: str = "1.0.0"
+    APP_VERSION: str = "2.0.0"
+    ENVIRONMENT: str = "development"
     DEBUG: bool = True
-    SECRET_KEY: str = "neurotrade-dev-secret-key-change-in-production"
+    LOG_LEVEL: str = "INFO"
+    LOG_JSON: bool = False
+    JWT_SECRET: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
-    # Database
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/neurotrade"
-    DATABASE_URL_SYNC: str = "postgresql://postgres:postgres@localhost:5432/neurotrade"
+    # MongoDB Atlas
+    MONGODB_URI: str = ""
+    MONGODB_DB_NAME: str = "neurotrade"
 
-    # Redis
-    REDIS_URL: str = "redis://localhost:6379/0"
+    # Groq API (for AI explanations, summaries, reasoning)
+    GROQ_API_KEY: str = ""
 
-    # Celery
-    CELERY_BROKER_URL: str = "redis://localhost:6379/1"
-    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
-
-    # API Keys
-    ALPHA_VANTAGE_API_KEY: str = ""
+    # NewsAPI (for live financial news)
     NEWS_API_KEY: str = ""
 
-    # CORS
-    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:3001"
+    # Real-time infrastructure
+    REDIS_URL: str = "redis://localhost:6379/0"
+    WEBSOCKET_URL: str = "ws://localhost:8000"
+    SENTRY_DSN: str = ""
 
-    # AI
+    # CORS
+    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:3001,http://localhost:5173"
+
+    # AI Models
     MODEL_DIR: str = "./models"
+    YOLO_MODEL_PATH: str = "../best.pt"
 
     @field_validator("DEBUG", mode="before")
     @classmethod
@@ -50,9 +54,36 @@ class Settings(BaseSettings):
                 return True
         return value
 
+    @field_validator("ENVIRONMENT", mode="before")
+    @classmethod
+    def parse_environment(cls, value):
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in {"prod", "production"}:
+                return "production"
+            if normalized in {"dev", "development"}:
+                return "development"
+            if normalized in {"test", "testing"}:
+                return "testing"
+        return value
+
     @property
     def cors_origins_list(self) -> List[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT == "production"
+
+    @property
+    def secret_key(self) -> str:
+        """
+        Backward-compatible accessor for JWT key.
+        Fails fast if JWT secret is not configured.
+        """
+        if self.JWT_SECRET:
+            return self.JWT_SECRET
+        raise ValueError("JWT_SECRET is required")
 
     model_config = {
         "env_file": ".env",

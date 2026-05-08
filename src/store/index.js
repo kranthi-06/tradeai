@@ -1,56 +1,57 @@
 import { create } from 'zustand'
+import {
+  fetchWatchlist, fetchLiveSignal, fetchIndicators,
+  fetchMarketNews, fetchOpportunities, fetchSentiment,
+  checkHealth,
+} from '../services/api'
+
+// ===== FALLBACK SEED DATA (used when backend is offline) =====
 
 const watchlistSeed = [
-  { symbol: 'RELIANCE.NS', name: 'Reliance Industries', price: 2847.5, change: 2.34, signal: 'BUY', score: 91 },
-  { symbol: 'TCS.NS', name: 'Tata Consultancy', price: 3654.2, change: -0.87, signal: 'HOLD', score: 78 },
-  { symbol: 'INFY.NS', name: 'Infosys', price: 1543.75, change: 1.56, signal: 'BUY', score: 84 },
-  { symbol: 'HDFCBANK.NS', name: 'HDFC Bank', price: 1678.9, change: -0.23, signal: 'SELL', score: 61 },
-  { symbol: 'ICICIBANK.NS', name: 'ICICI Bank', price: 1234.6, change: 3.12, signal: 'BUY', score: 88 },
-  { symbol: 'WIPRO.NS', name: 'Wipro Ltd', price: 456.3, change: -1.45, signal: 'HOLD', score: 70 },
-  { symbol: 'SBIN.NS', name: 'State Bank of India', price: 834.15, change: 1.89, signal: 'BUY', score: 85 },
-  { symbol: 'BHARTIARTL.NS', name: 'Bharti Airtel', price: 1567.8, change: 0.67, signal: 'HOLD', score: 74 },
+  { symbol: 'RELIANCE.NS', name: 'Reliance Industries', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
+  { symbol: 'TCS.NS', name: 'Tata Consultancy', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
+  { symbol: 'INFY.NS', name: 'Infosys', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
+  { symbol: 'HDFCBANK.NS', name: 'HDFC Bank', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
+  { symbol: 'ICICIBANK.NS', name: 'ICICI Bank', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
+  { symbol: 'WIPRO.NS', name: 'Wipro Ltd', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
+  { symbol: 'SBIN.NS', name: 'State Bank of India', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
+  { symbol: 'BHARTIARTL.NS', name: 'Bharti Airtel', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
 ]
 
 const signalSeed = {
-  signal: 'BUY',
-  confidence: 84,
-  trend: 'BULLISH',
-  trendStrength: 78,
-  reasons: [
-    'Bullish engulfing pattern detected on the active chart',
-    'MACD crossover confirms upward momentum',
-    'RSI at 62 leaves room for upside movement',
-    'Volume is 2.3x above the 20-period average',
-    'Positive news sentiment is reinforcing the setup',
-  ],
+  signal: 'HOLD',
+  confidence: 0,
+  trend: 'NEUTRAL',
+  trendStrength: 0,
+  reasons: ['Connecting to AI engine...'],
   riskLevel: 'MODERATE',
-  stopLoss: 2780,
-  takeProfit: 2950,
-  entryPrice: 2847.5,
-  support: [2784, 2742],
-  resistance: [2910, 2968],
-  breakoutAlert: 'Resistance compression near 2910',
-  candlePatterns: ['Bullish Engulfing', 'Higher Low'],
-  momentumStrength: 82,
-  source: 'dashboard',
+  stopLoss: 0,
+  takeProfit: 0,
+  entryPrice: 0,
+  support: [],
+  resistance: [],
+  breakoutAlert: '',
+  candlePatterns: [],
+  momentumStrength: 0,
+  source: 'initializing',
   updatedAt: new Date().toISOString(),
 }
 
 const indicatorSeed = {
-  rsi: 62.4,
-  macd: { value: 12.34, signal: 8.76, histogram: 3.58 },
-  ema20: 2823.45,
-  ema50: 2789.12,
-  sma200: 2654.3,
-  atr: 45.67,
-  vwap: 2841.23,
-  obv: 15234567,
-  bollingerBands: { upper: 2920, middle: 2845, lower: 2770 },
-  stochasticRsi: 67.8,
-  momentum: 34.5,
-  trendDirection: 'UP',
+  rsi: 50,
+  macd: { value: 0, signal: 0, histogram: 0 },
+  ema20: 0,
+  ema50: 0,
+  sma200: 0,
+  atr: 0,
+  vwap: 0,
+  obv: 0,
+  bollingerBands: { upper: 0, middle: 0, lower: 0 },
+  stochasticRsi: 50,
+  momentum: 0,
+  trendDirection: 'SIDEWAYS',
   volatility: 'MEDIUM',
-  overallScore: 74,
+  overallScore: 50,
 }
 
 function buildEquityCurve() {
@@ -66,7 +67,9 @@ function buildEquityCurve() {
   })
 }
 
-export const useMarketStore = create((set) => ({
+// ===== MARKET STORE (with live data fetching) =====
+
+export const useMarketStore = create((set, get) => ({
   activeSymbol: 'RELIANCE.NS',
   activeTimeframe: '1d',
   marketData: {},
@@ -75,70 +78,212 @@ export const useMarketStore = create((set) => ({
   priceChangePercent: 0,
   volume: 0,
   watchlist: watchlistSeed,
+  isLoading: false,
 
-  setActiveSymbol: (symbol) => set({ activeSymbol: symbol }),
-  setActiveTimeframe: (activeTimeframe) => set({ activeTimeframe }),
+  setActiveSymbol: (symbol) => {
+    set({ activeSymbol: symbol })
+    // Auto-fetch signal when symbol changes
+    get().fetchSignal()
+  },
+  setActiveTimeframe: (activeTimeframe) => {
+    set({ activeTimeframe })
+    get().fetchSignal()
+  },
   setMarketData: (marketData) => set({ marketData }),
   setLivePrice: (livePrice) => set({ livePrice }),
   setWatchlist: (watchlist) => set({ watchlist }),
+
+  /** Fetch live watchlist data from backend */
+  fetchWatchlistData: async () => {
+    const symbols = get().watchlist.map((s) => s.symbol)
+    const data = await fetchWatchlist(symbols)
+    if (data?.stocks) {
+      set({
+        watchlist: data.stocks.map((s) => ({
+          symbol: s.symbol,
+          name: s.symbol.replace('.NS', '').replace('.BO', ''),
+          price: s.price || 0,
+          change: s.change_percent || 0,
+          change_percent: s.change_percent || 0,
+          signal: '—',
+          score: 0,
+        })),
+      })
+    }
+  },
+
+  /** Fetch live signal for active symbol */
+  fetchSignal: async () => {
+    const { activeSymbol, activeTimeframe } = get()
+    set({ isLoading: true })
+    const data = await fetchLiveSignal(activeSymbol, activeTimeframe)
+    if (data) {
+      set({
+        livePrice: data.price,
+        priceChange: data.change,
+        priceChangePercent: data.change_percent,
+        marketData: data,
+        isLoading: false,
+      })
+
+      // Update signal store
+      if (data.signal) {
+        const sig = data.signal
+        useSignalStore.getState().setCurrentSignal({
+          signal: sig.signal || 'HOLD',
+          confidence: sig.confidence || 0,
+          trend: sig.trend || 'NEUTRAL',
+          trendStrength: sig.trend_strength || 0,
+          reasons: sig.reasons || sig.reason || [],
+          riskLevel: sig.risk_level || 'MODERATE',
+          stopLoss: sig.stop_loss || 0,
+          takeProfit: sig.take_profit || 0,
+          entryPrice: sig.entry_price || data.price || 0,
+          support: sig.support_levels || [],
+          resistance: sig.resistance_levels || [],
+          breakoutAlert: sig.breakout_alert || '',
+          candlePatterns: sig.candle_patterns || [],
+          momentumStrength: sig.momentum_strength || 0,
+          aiExplanation: sig.ai_explanation || '',
+          source: 'live-api',
+          updatedAt: new Date().toISOString(),
+        })
+      }
+
+      // Update indicators
+      if (data.indicators) {
+        const ind = data.indicators
+        useSignalStore.getState().setIndicators({
+          rsi: ind.rsi || 50,
+          macd: ind.macd || { value: 0, signal: 0, histogram: 0 },
+          ema20: ind.ema20 || ind.ema_20 || 0,
+          ema50: ind.ema50 || ind.ema_50 || 0,
+          sma200: ind.sma200 || ind.sma_200 || 0,
+          atr: ind.atr || 0,
+          vwap: ind.vwap || 0,
+          obv: ind.obv || 0,
+          bollingerBands: ind.bollinger_bands || ind.bollingerBands || { upper: 0, middle: 0, lower: 0 },
+          stochasticRsi: ind.stochastic_rsi || ind.stochasticRsi || 50,
+          momentum: ind.momentum || 0,
+          trendDirection: ind.trend_direction || ind.trendDirection || 'SIDEWAYS',
+          volatility: ind.volatility || 'MEDIUM',
+          overallScore: ind.overall_score || ind.overallScore || 50,
+        })
+      }
+    } else {
+      set({ isLoading: false })
+    }
+  },
 }))
+
+// ===== SIGNAL STORE =====
 
 export const useSignalStore = create((set) => ({
   currentSignal: signalSeed,
   indicators: indicatorSeed,
-  signalHistory: [
-    { time: '09:15', signal: 'BUY', confidence: 84, price: 2847.5 },
-    { time: '09:30', signal: 'BUY', confidence: 81, price: 2852.3 },
-    { time: '09:45', signal: 'HOLD', confidence: 72, price: 2849.8 },
-    { time: '10:00', signal: 'BUY', confidence: 86, price: 2855.1 },
-    { time: '10:15', signal: 'BUY', confidence: 88, price: 2861.4 },
-  ],
+  signalHistory: [],
   streamStatus: 'idle',
   lastStreamMessage: null,
 
-  setCurrentSignal: (currentSignal) => set({ currentSignal }),
+  setCurrentSignal: (currentSignal) =>
+    set((state) => ({
+      currentSignal: { ...state.currentSignal, ...currentSignal },
+      signalHistory: [
+        ...state.signalHistory.slice(-24),
+        {
+          time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }),
+          signal: currentSignal.signal || state.currentSignal.signal,
+          confidence: currentSignal.confidence ?? state.currentSignal.confidence,
+          price: currentSignal.entryPrice ?? state.currentSignal.entryPrice,
+        },
+      ],
+    })),
   setIndicators: (indicators) => set({ indicators }),
   setStreamStatus: (streamStatus) => set({ streamStatus }),
-  addSignalTick: (signalTick) => set((state) => ({
-    currentSignal: { ...state.currentSignal, ...signalTick },
-    signalHistory: [
-      ...state.signalHistory.slice(-24),
-      {
-        time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }),
-        signal: signalTick.signal || state.currentSignal.signal,
-        confidence: signalTick.confidence ?? state.currentSignal.confidence,
-        price: signalTick.entryPrice ?? state.currentSignal.entryPrice,
-      },
-    ],
-    lastStreamMessage: signalTick,
-  })),
+  addSignalTick: (signalTick) =>
+    set((state) => ({
+      currentSignal: { ...state.currentSignal, ...signalTick },
+      signalHistory: [
+        ...state.signalHistory.slice(-24),
+        {
+          time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }),
+          signal: signalTick.signal || state.currentSignal.signal,
+          confidence: signalTick.confidence ?? state.currentSignal.confidence,
+          price: signalTick.entryPrice ?? state.currentSignal.entryPrice,
+        },
+      ],
+      lastStreamMessage: signalTick,
+    })),
 }))
 
-export const useSentimentStore = create((set) => ({
-  overallSentiment: 'BULLISH',
-  sentimentScore: 72,
-  fearGreedIndex: 68,
-  news: [
-    { id: 1, title: 'Reliance Jio reports record Q4 subscriber additions', source: 'Economic Times', sentiment: 'positive', time: '2m ago', impact: 'HIGH' },
-    { id: 2, title: 'FII inflows surge to Rs. 5,200Cr in tech sector this week', source: 'MoneyControl', sentiment: 'positive', time: '15m ago', impact: 'MEDIUM' },
-    { id: 3, title: 'RBI maintains repo rate at 6.5% and signals data-driven policy', source: 'LiveMint', sentiment: 'positive', time: '32m ago', impact: 'HIGH' },
-    { id: 4, title: 'Global chip shortage concerns weigh on IT sector outlook', source: 'Reuters', sentiment: 'negative', time: '1h ago', impact: 'MEDIUM' },
-    { id: 5, title: 'India GDP growth forecast raised to 7.2% by World Bank', source: 'Bloomberg', sentiment: 'positive', time: '2h ago', impact: 'HIGH' },
-    { id: 6, title: 'Crude oil prices drop 3%, easing inflation concerns', source: 'CNBC', sentiment: 'positive', time: '3h ago', impact: 'MEDIUM' },
-  ],
-  trendingStocks: [
-    { symbol: 'RELIANCE', score: 92, recommendation: 'Strong Buy', momentum: 'HIGH', change: 2.34, category: 'Trending' },
-    { symbol: 'ICICIBANK', score: 88, recommendation: 'Strong Buy', momentum: 'HIGH', change: 3.12, category: 'Breakout' },
-    { symbol: 'SBIN', score: 85, recommendation: 'Buy', momentum: 'MEDIUM', change: 1.89, category: 'Trending' },
-    { symbol: 'INFY', score: 79, recommendation: 'Buy', momentum: 'MEDIUM', change: 1.56, category: 'Safest' },
-    { symbol: 'BHARTIARTL', score: 74, recommendation: 'Hold', momentum: 'LOW', change: 0.67, category: 'Safest' },
-    { symbol: 'TCS', score: 62, recommendation: 'Hold', momentum: 'LOW', change: -0.87, category: 'Safest' },
-  ],
+// ===== SENTIMENT STORE (with live data fetching) =====
+
+export const useSentimentStore = create((set, get) => ({
+  overallSentiment: 'NEUTRAL',
+  sentimentScore: 50,
+  fearGreedIndex: 50,
+  news: [],
+  aiSummary: null,
+  trendingStocks: [],
+  isLoading: false,
 
   setOverallSentiment: (overallSentiment) => set({ overallSentiment }),
   setNews: (news) => set({ news }),
   setTrendingStocks: (trendingStocks) => set({ trendingStocks }),
+
+  /** Fetch live news + sentiment from backend */
+  fetchNews: async () => {
+    set({ isLoading: true })
+    const data = await fetchMarketNews()
+    if (data) {
+      const articles = (data.articles || []).map((a, i) => ({
+        id: i + 1,
+        title: a.title || '',
+        description: a.description || '',
+        source: a.source || 'Unknown',
+        sentiment: a.sentiment || 'neutral',
+        time: a.time_ago || a.published_at || 'recently',
+        impact: a.impact || 'MEDIUM',
+        url: a.url || '',
+      }))
+
+      set({
+        news: articles,
+        overallSentiment: data.sentiment?.overall || 'NEUTRAL',
+        sentimentScore: data.sentiment?.score || 50,
+        fearGreedIndex: data.sentiment?.fear_greed || 50,
+        aiSummary: data.ai_summary || null,
+        isLoading: false,
+      })
+    } else {
+      set({ isLoading: false })
+    }
+  },
+
+  /** Fetch trending/opportunity stocks from backend */
+  fetchOpportunities: async () => {
+    const data = await fetchOpportunities()
+    if (data) {
+      const trending = [...(data.trending || []), ...(data.momentum || [])].slice(0, 8)
+      set({
+        trendingStocks: trending.map((s) => ({
+          symbol: s.symbol,
+          score: s.score || 0,
+          recommendation: s.recommendation || 'Hold',
+          momentum: s.momentum || 'LOW',
+          change: s.change_percent || 0,
+          category: s.category || 'Active',
+          price: s.price || 0,
+          signal: s.signal || 'HOLD',
+          rsi: s.rsi || 50,
+          trend: s.trend || 'SIDEWAYS',
+        })),
+      })
+    }
+  },
 }))
+
+// ===== BACKTEST STORE =====
 
 export const useBacktestStore = create((set) => ({
   results: {
@@ -174,6 +319,8 @@ export const useBacktestStore = create((set) => ({
   setResults: (results) => set({ results }),
 }))
 
+// ===== UI STORE =====
+
 export const useUIStore = create((set) => ({
   sidebarCollapsed: false,
   activePanel: 'dashboard',
@@ -184,10 +331,27 @@ export const useUIStore = create((set) => ({
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setActivePanel: (activePanel) => set({ activePanel }),
   setBackendConnected: (backendConnected) => set({ backendConnected }),
-  addNotification: (notification) => set((state) => ({
-    notifications: [...state.notifications, { ...notification, id: Date.now() }],
-  })),
-  removeNotification: (id) => set((state) => ({
-    notifications: state.notifications.filter((notification) => notification.id !== id),
-  })),
+  addNotification: (notification) =>
+    set((state) => ({
+      notifications: [...state.notifications, { ...notification, id: Date.now() }],
+    })),
+  removeNotification: (id) =>
+    set((state) => ({
+      notifications: state.notifications.filter((notification) => notification.id !== id),
+    })),
+
+  /** Check backend health and auto-fetch data if connected */
+  checkBackendAndFetch: async () => {
+    const health = await checkHealth()
+    if (health?.status === 'healthy') {
+      set({ backendConnected: true })
+      // Kick off live data fetching
+      useMarketStore.getState().fetchWatchlistData()
+      useMarketStore.getState().fetchSignal()
+      useSentimentStore.getState().fetchNews()
+      useSentimentStore.getState().fetchOpportunities()
+    } else {
+      set({ backendConnected: false })
+    }
+  },
 }))

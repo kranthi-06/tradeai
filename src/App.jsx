@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Activity, TrendingUp, Brain, Zap, ArrowUpRight, ArrowDownRight } from 'lucide-react'
+import { Activity, TrendingUp, Brain, Zap, ArrowUpRight, ArrowDownRight, Wifi, WifiOff } from 'lucide-react'
 import Sidebar from './components/Sidebar'
 import TopBar from './components/TopBar'
 import TradingChart from './components/TradingChart'
@@ -12,7 +12,7 @@ import Watchlist from './components/Watchlist'
 import TechnicalPanel from './components/TechnicalPanel'
 import WorkspacePanel from './components/WorkspacePanel'
 import { useLiveSignalStream } from './hooks/useLiveSignalStream'
-import { useUIStore } from './store'
+import { useUIStore, useMarketStore, useSentimentStore, useSignalStore } from './store'
 
 function StatWidget({ icon: Icon, label, value, change, color, delay = 0 }) {
   const isPositive = change >= 0
@@ -29,7 +29,7 @@ function StatWidget({ icon: Icon, label, value, change, color, delay = 0 }) {
         </div>
         <div className={`flex items-center gap-0.5 text-xs font-semibold mono ${isPositive ? 'text-neon-green' : 'text-neon-red'}`}>
           {isPositive ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
-          {isPositive ? '+' : ''}{change}%
+          {isPositive ? '+' : ''}{typeof change === 'number' ? change.toFixed(1) : change}%
         </div>
       </div>
       <p className="text-[11px] text-text-muted mb-0.5">{label}</p>
@@ -38,26 +38,46 @@ function StatWidget({ icon: Icon, label, value, change, color, delay = 0 }) {
   )
 }
 
-function LiveIndicator() {
+function ConnectionBadge() {
+  const { backendConnected } = useUIStore()
   return (
-    <div className="flex items-center gap-1.5">
-      <div className="relative">
-        <div className="w-2 h-2 rounded-full bg-neon-green" />
-        <div className="absolute inset-0 w-2 h-2 rounded-full bg-neon-green animate-ping opacity-75" />
-      </div>
-      <span className="text-[10px] text-neon-green mono font-semibold">LIVE</span>
-    </div>
+    <motion.div
+      className="fixed bottom-4 right-4 z-50 flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] mono font-semibold"
+      style={{
+        background: backendConnected ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+        border: `1px solid ${backendConnected ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
+        color: backendConnected ? '#10b981' : '#ef4444',
+      }}
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 1 }}
+    >
+      {backendConnected ? <Wifi size={12} /> : <WifiOff size={12} />}
+      {backendConnected ? 'LIVE — Backend Connected' : 'OFFLINE — Backend Disconnected'}
+    </motion.div>
   )
 }
 
 export default function App() {
-  const { sidebarCollapsed, activePanel } = useUIStore()
-  const [loaded, setLoaded] = useState(false)
+  const { sidebarCollapsed, activePanel, checkBackendAndFetch, backendConnected } = useUIStore()
+  const { livePrice, priceChangePercent } = useMarketStore()
+  const { confidence } = useSignalStore((s) => s.currentSignal)
   useLiveSignalStream('signals', true)
 
+  // On mount: check backend health and fetch live data
   useEffect(() => {
-    setLoaded(true)
-  }, [])
+    checkBackendAndFetch()
+
+    // Refresh data every 60 seconds
+    const interval = setInterval(() => {
+      checkBackendAndFetch()
+    }, 60000)
+
+    return () => clearInterval(interval)
+  }, [checkBackendAndFetch])
+
+  const priceDisplay = livePrice ? `₹${Number(livePrice).toLocaleString('en-IN')}` : '₹—'
+  const aiAccuracy = confidence > 0 ? `${confidence}%` : '—%'
 
   return (
     <div className="min-h-screen bg-dark-950 grid-bg">
@@ -86,10 +106,10 @@ export default function App() {
             >
               {/* Stats row */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <StatWidget icon={TrendingUp} label="Portfolio Value" value="Rs. 12,45,890" change={4.23} color="#00f0ff" delay={0} />
-                <StatWidget icon={Brain} label="AI Accuracy (30d)" value="84.7%" change={2.1} color="#10b981" delay={0.05} />
-                <StatWidget icon={Activity} label="Signals Today" value="23" change={12} color="#8b5cf6" delay={0.1} />
-                <StatWidget icon={Zap} label="Active Alerts" value="7" change={-3} color="#f59e0b" delay={0.15} />
+                <StatWidget icon={TrendingUp} label="Active Price" value={priceDisplay} change={priceChangePercent || 0} color="#00f0ff" delay={0} />
+                <StatWidget icon={Brain} label="AI Confidence" value={aiAccuracy} change={2.1} color="#10b981" delay={0.05} />
+                <StatWidget icon={Activity} label="Signals Today" value={backendConnected ? '●' : '—'} change={0} color="#8b5cf6" delay={0.1} />
+                <StatWidget icon={Zap} label="Data Source" value={backendConnected ? 'LIVE' : 'OFFLINE'} change={0} color="#f59e0b" delay={0.15} />
               </div>
 
               {/* Main grid */}
@@ -150,6 +170,8 @@ export default function App() {
           )}
         </AnimatePresence>
       </motion.main>
+
+      <ConnectionBadge />
     </div>
   )
 }

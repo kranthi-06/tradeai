@@ -20,6 +20,7 @@ import SentimentPanel from './SentimentPanel'
 import TechnicalPanel from './TechnicalPanel'
 import TradingChart from './TradingChart'
 import Watchlist from './Watchlist'
+import SystemDiagnosticsPanel from './SystemDiagnosticsPanel'
 import { useSentimentStore, useSignalStore } from '../store'
 
 export default function WorkspacePanel({ panel }) {
@@ -33,6 +34,7 @@ export default function WorkspacePanel({ panel }) {
   if (panel === 'risk') return <RiskWorkspace />
   if (panel === 'alerts') return <AlertsWorkspace />
   if (panel === 'settings') return <SettingsWorkspace />
+  if (panel === 'diagnostics') return <SystemDiagnosticsPanel />
   return <HelpWorkspace />
 }
 

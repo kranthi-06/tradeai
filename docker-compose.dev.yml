@@ -1,0 +1,12 @@
+services:
+  frontend:
+    environment:
+      - NGINX_ENTRYPOINT_QUIET_LOGS=1
+  backend:
+    env_file:
+      - ./backend/.env
+    environment:
+      - ENVIRONMENT=development
+      - DEBUG=true
+      - LOG_LEVEL=DEBUG
+      - LOG_JSON=false

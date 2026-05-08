@@ -7,7 +7,7 @@ Real-time AI trading vision assistant with a React market dashboard, Vercel-read
 - React institutional trading dashboard with signal, technical, sentiment, opportunity, risk, alerts, backtesting, and chart-vision workspaces.
 - Electron transparent always-on-top floating overlay at `/?overlay=1`.
 - FastAPI backend with REST and WebSocket signal streaming.
-- Universal chart vision service for screen/screenshot analysis with OpenCV/YOLOv8-ready hooks and deterministic fallback telemetry.
+- Universal chart vision service for screen/screenshot analysis with OpenCV/YOLOv8 hooks.
 - Weighted signal engine using RSI, MACD, candle pattern, volume, trend direction, and sentiment adjustment.
 - AI opportunity scanner endpoint shaped for free data sources.
 
@@ -51,13 +51,10 @@ Optional Vercel environment variables:
 ```text
 VITE_API_URL=https://your-fastapi-backend.example.com
 VITE_WS_URL=wss://your-fastapi-backend.example.com
-VITE_ENABLE_DEMO_FALLBACK=true
 ```
 
-If `VITE_API_URL` and `VITE_WS_URL` are not configured, the hosted website still
-runs with browser demo telemetry. Real desktop screen reading, YOLO inference,
-screenshot upload analysis, and the always-on-top floating overlay require the
-FastAPI backend plus Electron desktop bridge to run outside Vercel.
+If `VITE_API_URL` and `VITE_WS_URL` are not configured, run the backend locally
+or through Docker to provide live APIs and real-time WebSockets.
 
 ## Desktop Overlay
 
@@ -84,8 +81,55 @@ For a built renderer:
 - `POST /api/v1/vision/analyze-upload`
 - `GET /api/v1/market/opportunities`
 - `GET /api/v1/signals/generate/{symbol}`
+- `POST /api/v1/backtest/run`
+- `GET /api/v1/backtest/history`
+- `GET /metrics`
 - `WS /ws/signals`
 - `WS /ws/vision`
+
+## Production Stack (Docker + Observability)
+
+Create `backend/.env` from `backend/.env.example`, fill all required keys, then:
+
+```powershell
+docker compose up --build
+```
+
+Development profile (verbose logs):
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+Production-like profile (JSON logs + prod flags):
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up --build
+```
+
+Enable observability stack (Prometheus + Grafana):
+
+```powershell
+docker compose --profile obs up --build
+```
+
+Enable GPU metrics (requires NVIDIA GPU + drivers + Docker GPU support):
+
+```powershell
+docker compose --profile obs --profile gpu up --build
+```
+
+Services:
+
+- Frontend (Nginx): `http://localhost:3000`
+- Backend (FastAPI): `http://localhost:8000`
+- Prometheus: `http://localhost:9090`
+- Grafana: `http://localhost:3001`
+
+Grafana default login:
+
+- Username: `admin`
+- Password: `admin`
 
 ## Vision Training
 
@@ -112,4 +156,4 @@ The trainer also leaves the native Ultralytics artifact at:
 vision/runs/detect/candlestick_model/weights/best.pt
 ```
 
-The backend runs without trained weights by using heuristic/simulated telemetry, then automatically uses YOLO detections once the canonical model exists.
+Vision inference requires OpenCV + YOLOv8 weights. The system does not emit synthetic telemetry.

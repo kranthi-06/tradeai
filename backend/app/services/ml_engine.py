@@ -55,12 +55,11 @@ class XGBoostSignalClassifier:
     def predict(self, df: pd.DataFrame):
         """Predict signals for recent data"""
         if not self.is_trained:
-            # Fallback to random/dummy prediction if not trained for testing
-            return {"signal": "HOLD", "confidence": 0.5, "explanation": {}}
+            raise RuntimeError("XGBoost model is not trained/loaded; cannot predict")
             
         X, df_clean = self.prepare_features(df)
         if len(X) == 0:
-            return {"signal": "HOLD", "confidence": 0.5, "explanation": {}}
+            raise RuntimeError("Insufficient features for XGBoost prediction")
             
         # Get the latest row
         latest_X = X[-1:]
@@ -136,15 +135,15 @@ class LSTMTrendForecaster:
     def predict_trend(self, df: pd.DataFrame):
         """Predict the next closing price or trend direction"""
         if not self.is_trained:
-            return {"forecast_direction": "NEUTRAL", "expected_change_pct": 0.0}
+            raise RuntimeError("LSTM model is not trained/loaded; cannot forecast")
             
         if len(df) < self.sequence_length:
-            return {"forecast_direction": "NEUTRAL", "expected_change_pct": 0.0}
+            raise RuntimeError("Insufficient rows for LSTM forecast")
             
         # Get required columns, handle missing
         cols = [c for c in self.features if c in df.columns]
         if len(cols) != len(self.features):
-            return {"forecast_direction": "NEUTRAL", "expected_change_pct": 0.0}
+            raise RuntimeError("Missing required features for LSTM forecast")
             
         data = df[cols].values[-self.sequence_length:]
         data_scaled = self.scaler.transform(data)
@@ -155,8 +154,6 @@ class LSTMTrendForecaster:
         with torch.no_grad():
             prediction_scaled = self.model(x_tensor).item()
             
-        # Dummy unscaling for demonstration (assuming output is percentage change)
-        # In a real scenario, you'd carefully unscale target
         predicted_pct_change = prediction_scaled * 100 
         
         direction = "UP" if predicted_pct_change > 0 else "DOWN"

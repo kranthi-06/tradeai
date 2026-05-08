@@ -152,4 +152,44 @@ class TechnicalAnalysisService:
         return max(0, min(100, score))
 
 
+    def calculate_all(self, ohlcv_list: list) -> Dict:
+        """Calculate all indicators from a list of OHLCV dicts (from market service)."""
+        try:
+            if not ohlcv_list or len(ohlcv_list) < 5:
+                return {"error": "Insufficient data", "rsi": 50, "macd": {"value": 0, "signal": 0, "histogram": 0},
+                        "trend_direction": "SIDEWAYS", "volatility": "MEDIUM", "overall_score": 50}
+
+            df = pd.DataFrame(ohlcv_list)
+
+            # Normalize column names
+            col_map = {"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "volume"}
+            df.rename(columns={k: v for k, v in col_map.items() if k in df.columns}, inplace=True)
+
+            for col in ["open", "high", "low", "close", "volume"]:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors="coerce")
+
+            df.dropna(subset=["close"], inplace=True)
+
+            if df.empty or len(df) < 5:
+                return {"error": "Insufficient data after cleaning", "rsi": 50, "macd": {"value": 0, "signal": 0, "histogram": 0},
+                        "trend_direction": "SIDEWAYS", "volatility": "MEDIUM", "overall_score": 50}
+
+            result = self.calculate_indicators(df)
+
+            # Add volume ratio
+            if "volume" in df.columns and len(df) >= 20:
+                avg_vol = df["volume"].iloc[-20:].mean()
+                current_vol = df["volume"].iloc[-1]
+                result["volume_ratio"] = round(current_vol / avg_vol, 2) if avg_vol > 0 else 1.0
+            else:
+                result["volume_ratio"] = 1.0
+
+            return result
+        except Exception as e:
+            logger.error(f"Error in calculate_all: {e}")
+            return {"error": str(e), "rsi": 50, "macd": {"value": 0, "signal": 0, "histogram": 0},
+                    "trend_direction": "SIDEWAYS", "volatility": "MEDIUM", "overall_score": 50}
+
+
 technical_service = TechnicalAnalysisService()

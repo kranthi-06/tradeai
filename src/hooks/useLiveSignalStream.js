@@ -1,13 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { getWsUrl, shouldUseDemoStreamFallback } from '../services/api'
-import { createDemoTelemetryFrame } from '../services/demoTelemetry'
 import { normalizeIndicators, normalizeSignalPayload } from '../services/normalizers'
 import { useSignalStore, useUIStore } from '../store'
 
 export function useLiveSignalStream(channel = 'signals', enabled = true) {
   const retryRef = useRef(null)
   const wsRef = useRef(null)
-  const demoRef = useRef(null)
   const addSignalTick = useSignalStore((state) => state.addSignalTick)
   const setIndicators = useSignalStore((state) => state.setIndicators)
   const setStreamStatus = useSignalStore((state) => state.setStreamStatus)
@@ -27,19 +25,10 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
       }
     }
 
-    const startDemoStream = () => {
-      if (disposed || demoRef.current) return
-      setStreamStatus('demo')
-      setBackendConnected(false)
-      publishFrame(createDemoTelemetryFrame(channel))
-      demoRef.current = window.setInterval(() => {
-        publishFrame(createDemoTelemetryFrame(channel))
-      }, 2500)
-    }
-
     const connect = () => {
       if (shouldUseDemoStreamFallback()) {
-        startDemoStream()
+        setStreamStatus('error')
+        setBackendConnected(false)
         return
       }
 
@@ -68,11 +57,7 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
         if (disposed) return
         setStreamStatus('reconnecting')
         setBackendConnected(false)
-        if (shouldUseDemoStreamFallback()) {
-          startDemoStream()
-        } else {
-          retryRef.current = window.setTimeout(connect, 2500)
-        }
+        retryRef.current = window.setTimeout(connect, 2500)
       }
 
       ws.onerror = () => {
@@ -87,8 +72,6 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
     return () => {
       disposed = true
       window.clearTimeout(retryRef.current)
-      window.clearInterval(demoRef.current)
-      demoRef.current = null
       wsRef.current?.close()
     }
   }, [addSignalTick, channel, enabled, setBackendConnected, setIndicators, setStreamStatus])
