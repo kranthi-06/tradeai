@@ -256,6 +256,16 @@ async def liveness():
     return {"alive": True, "version": settings.APP_VERSION}
 
 
+@app.get("/status")
+async def status_alias():
+    return await api_status()
+
+
+@app.get("/live")
+async def live_alias():
+    return await liveness()
+
+
 @app.get("/api/v1/ready")
 async def readiness():
     """Readiness probe (DB/Redis reachability)."""

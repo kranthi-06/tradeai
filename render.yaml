@@ -8,8 +8,7 @@ services:
   - type: web
     name: tradeai-backend
     runtime: docker
-    rootDir: backend
-    dockerfilePath: ./Dockerfile
+    dockerfilePath: ./Dockerfile.backend
     plan: free
     healthCheckPath: /api/v1/live
     envVars:
