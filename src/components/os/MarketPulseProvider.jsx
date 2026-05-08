@@ -1,16 +1,20 @@
 import { useEffect } from 'react'
 import { useLiveSignalStream } from '../../hooks/useLiveSignalStream'
-import { useUIStore } from '../../store'
+import { supportsWebSocketStream } from '../../services/api'
+import { useSignalStore, useUIStore } from '../../store'
 
 export default function MarketPulseProvider() {
   const { checkBackendAndFetch } = useUIStore()
-  useLiveSignalStream('signals', true)
+  const setStreamStatus = useSignalStore((state) => state.setStreamStatus)
+  const useSocket = supportsWebSocketStream()
+  useLiveSignalStream('signals', useSocket)
 
   useEffect(() => {
+    if (!useSocket) setStreamStatus('http-polling')
     checkBackendAndFetch()
-    const interval = window.setInterval(checkBackendAndFetch, 30000)
+    const interval = window.setInterval(checkBackendAndFetch, useSocket ? 30000 : 12000)
     return () => window.clearInterval(interval)
-  }, [checkBackendAndFetch])
+  }, [checkBackendAndFetch, setStreamStatus, useSocket])
 
   return null
 }

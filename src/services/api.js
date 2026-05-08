@@ -48,6 +48,10 @@ export function shouldUseDemoStreamFallback() {
   return false
 }
 
+export function supportsWebSocketStream() {
+  return Boolean(import.meta.env.VITE_WS_URL) || isLocalHost()
+}
+
 /** Generic fetch wrapper with error handling */
 async function fetchApi(path, options = {}) {
   const base = getApiBase()
