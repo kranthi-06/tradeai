@@ -4,10 +4,15 @@
  * Handles market data, signals, news, opportunities, and AI chat.
  */
 
-const API_BASE = import.meta.env.VITE_API_URL?.replace(/\/$/, '') || '/api/v1'
-
 function isLocalHost() {
   return ['localhost', '127.0.0.1', '0.0.0.0'].includes(window.location.hostname)
+}
+
+function getConfiguredBackendOrigin() {
+  const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
+  if (apiUrl) return apiUrl.replace(/\/api\/v\d+$/, '')
+  if (isLocalHost()) return 'http://localhost:8000'
+  return window.location.origin
 }
 
 export function getApiBase() {
@@ -18,11 +23,21 @@ export function getApiBase() {
 
 export function getWsUrl(channel = 'signals') {
   if (import.meta.env.VITE_WS_URL) {
-    return `${import.meta.env.VITE_WS_URL.replace(/\/$/, '')}/ws/${channel}`
+    return `${import.meta.env.VITE_WS_URL.replace(/\/$/, '').replace(/^https:/, 'wss:')}/ws/${channel}`
   }
   if (isLocalHost()) return `ws://localhost:8000/ws/${channel}`
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${protocol}//${window.location.host}/ws/${channel}`
+}
+
+export function getBackendDiagnostics() {
+  return {
+    apiBase: getApiBase(),
+    backendOrigin: getConfiguredBackendOrigin(),
+    wsBase: import.meta.env.VITE_WS_URL?.replace(/\/$/, '') || (isLocalHost() ? 'ws://localhost:8000' : window.location.origin.replace(/^http/, 'ws')),
+    hasExplicitApiUrl: Boolean(import.meta.env.VITE_API_URL),
+    hasExplicitWsUrl: Boolean(import.meta.env.VITE_WS_URL),
+  }
 }
 
 export function hasBackendApi() {
@@ -47,6 +62,12 @@ async function fetchApi(path, options = {}) {
     if (!response.ok) {
       const text = await response.text()
       console.error(`API Error [${response.status}]: ${text}`)
+      return null
+    }
+
+    const contentType = response.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) {
+      console.warn(`API request returned non-JSON content: ${path}`)
       return null
     }
 
@@ -174,7 +195,7 @@ export async function fetchBacktestHistory(symbol = '', limit = 20) {
 
 /** Check backend API health */
 export async function checkHealth() {
-  return fetchApi('/status')
+  return (await fetchApi('/status')) || (await fetchApi('/live'))
 }
 
 // ===== VISION HUD =====

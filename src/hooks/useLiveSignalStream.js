@@ -6,6 +6,7 @@ import { useSignalStore, useUIStore } from '../store'
 export function useLiveSignalStream(channel = 'signals', enabled = true) {
   const retryRef = useRef(null)
   const wsRef = useRef(null)
+  const attemptsRef = useRef(0)
   const addSignalTick = useSignalStore((state) => state.addSignalTick)
   const setIndicators = useSignalStore((state) => state.setIndicators)
   const setStreamStatus = useSignalStore((state) => state.setStreamStatus)
@@ -32,12 +33,20 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
         return
       }
 
+      if (attemptsRef.current >= 5) {
+        setStreamStatus('offline')
+        setBackendConnected(false)
+        return
+      }
+
+      attemptsRef.current += 1
       setStreamStatus('connecting')
       const ws = new WebSocket(getWsUrl(channel))
       wsRef.current = ws
 
       ws.onopen = () => {
         if (disposed) return
+        attemptsRef.current = 0
         setStreamStatus('connected')
         setBackendConnected(true)
         ws.send(JSON.stringify({ type: 'subscribe', channel }))
@@ -55,9 +64,12 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
 
       ws.onclose = () => {
         if (disposed) return
-        setStreamStatus('reconnecting')
+        const nextDelay = Math.min(30000, 2500 * attemptsRef.current)
+        setStreamStatus(attemptsRef.current >= 5 ? 'offline' : 'reconnecting')
         setBackendConnected(false)
-        retryRef.current = window.setTimeout(connect, 2500)
+        if (attemptsRef.current < 5) {
+          retryRef.current = window.setTimeout(connect, nextDelay)
+        }
       }
 
       ws.onerror = () => {

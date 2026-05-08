@@ -1,5 +1,6 @@
 import { Activity, Bot, BrainCircuit, Crosshair, RotateCcw, Search, TerminalSquare } from 'lucide-react'
 import { motion } from 'framer-motion'
+import { getBackendDiagnostics } from '../../services/api'
 import { useOSStore, useSignalStore, useUIStore } from '../../store'
 import GhostVisionAssistant from './GhostVisionAssistant'
 import LiquidityStrip from './LiquidityStrip'
@@ -7,7 +8,7 @@ import MarketPulseProvider from './MarketPulseProvider'
 import WindowManager from './WindowManager'
 
 const launchers = [
-  { type: 'chart', label: 'Chart', icon: Activity, symbol: 'RELIANCE.NS' },
+  { type: 'chart', label: 'Chart', icon: Activity, symbol: 'BTCUSDT' },
   { type: 'signals', label: 'Neural', icon: BrainCircuit, id: 'neural-feed' },
   { type: 'watchlist', label: 'Matrix', icon: TerminalSquare, id: 'watchlist-matrix' },
   { type: 'opportunities', label: 'Radar', icon: Crosshair, id: 'opportunity-radar' },
@@ -20,6 +21,7 @@ export default function OSLayout() {
   const { backendConnected } = useUIStore()
   const { streamStatus } = useSignalStore()
   const { spawnWindow, resetWorkspace } = useOSStore()
+  const backend = getBackendDiagnostics()
 
   return (
     <div className="os-root">
@@ -49,6 +51,7 @@ export default function OSLayout() {
           <span className={`os-socket ${backendConnected ? 'online' : 'offline'}`} />
           <span className="mono">{backendConnected ? 'BACKEND ONLINE' : 'BACKEND OFFLINE'}</span>
           <span className="mono text-text-muted">WS/{streamStatus.toUpperCase()}</span>
+          <span className="os-backend-url" title={backend.apiBase}>{backend.backendOrigin}</span>
         </div>
       </header>
 

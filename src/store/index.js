@@ -399,10 +399,10 @@ export const useUIStore = create((set) => ({
 
 const defaultWindows = [
   {
-    id: 'chart-RELIANCE.NS',
+    id: 'chart-BTCUSDT',
     type: 'chart',
-    title: 'RELIANCE.NS / TradingView',
-    symbol: 'RELIANCE.NS',
+    title: 'BTCUSDT / TradingView',
+    symbol: 'BTCUSDT',
     x: 24,
     y: 72,
     width: 760,

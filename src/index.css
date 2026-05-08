@@ -260,6 +260,17 @@ body.overlay-mode #root {
   color: var(--color-text-secondary);
 }
 
+.os-backend-url {
+  display: inline-block;
+  max-width: 156px;
+  overflow: hidden;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+  padding-left: 10px;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .os-socket {
   width: 8px;
   height: 8px;
