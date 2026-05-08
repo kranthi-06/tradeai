@@ -19,6 +19,7 @@ import {
 import { useLiveSignalStream } from './hooks/useLiveSignalStream'
 import { apiRequest } from './services/api'
 import { useSignalStore } from './store'
+import { isNumber } from './components/LiveDataStates'
 
 function SignalIcon({ signal }) {
   if (signal === 'BUY') return <TrendingUp size={28} />
@@ -29,7 +30,8 @@ function SignalIcon({ signal }) {
 function signalColor(signal) {
   if (signal === 'BUY') return '#10b981'
   if (signal === 'SELL') return '#ef4444'
-  return '#f59e0b'
+  if (signal === 'HOLD') return '#f59e0b'
+  return '#00f0ff'
 }
 
 export default function OverlayApp() {
@@ -89,8 +91,8 @@ export default function OverlayApp() {
       setIsReading(true)
       setMessage('LIVE')
     } catch {
-      setIsReading(true)
-      setMessage('SIM LIVE')
+      setIsReading(false)
+      setMessage('OFFLINE')
     } finally {
       setBusy(false)
     }
@@ -151,25 +153,35 @@ export default function OverlayApp() {
             <GripHorizontal size={16} />
           </div>
 
-          <div className="rounded-lg border p-3" style={{ background: `${color}12`, borderColor: `${color}55`, boxShadow: `0 0 28px ${color}22` }}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3" style={{ color }}>
-                <SignalIcon signal={currentSignal.signal} />
-                <div>
-                  <p className="display text-2xl font-bold leading-none">{currentSignal.signal}</p>
-                  <p className="mono text-[10px] text-text-secondary">{currentSignal.trend} / {currentSignal.trendStrength}% TREND</p>
+          {currentSignal.signal || isNumber(currentSignal.confidence) ? (
+            <div className="rounded-lg border p-3" style={{ background: `${color}12`, borderColor: `${color}55`, boxShadow: `0 0 28px ${color}22` }}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3" style={{ color }}>
+                  <SignalIcon signal={currentSignal.signal} />
+                  <div>
+                    <p className="display text-2xl font-bold leading-none">{currentSignal.signal || 'LIVE'}</p>
+                    <p className="mono text-[10px] text-text-secondary">
+                      {currentSignal.trend || 'Signal'}{isNumber(currentSignal.trendStrength) ? ` / ${currentSignal.trendStrength}% TREND` : ''}
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <div className="text-right">
-                <p className="display text-3xl font-bold" style={{ color }}>{currentSignal.confidence}%</p>
-                <p className="mono text-[9px] text-text-muted">CONFIDENCE</p>
+                {isNumber(currentSignal.confidence) && (
+                  <div className="text-right">
+                    <p className="display text-3xl font-bold" style={{ color }}>{currentSignal.confidence}%</p>
+                    <p className="mono text-[9px] text-text-muted">CONFIDENCE</p>
+                  </div>
+                )}
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="rounded-lg border border-neon-cyan/20 bg-neon-cyan/10 p-3 text-sm font-semibold text-neon-cyan">
+              Waiting for live overlay signal...
+            </div>
+          )}
 
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <Metric icon={Gauge} label="Momentum" value={`${currentSignal.momentumStrength}%`} color="#00f0ff" />
-            <Metric icon={AlertTriangle} label="Breakout" value={currentSignal.breakoutAlert || 'Watching'} color="#f59e0b" />
+            <Metric icon={Gauge} label="Momentum" value={isNumber(currentSignal.momentumStrength) ? `${currentSignal.momentumStrength}%` : '-'} color="#00f0ff" />
+            <Metric icon={AlertTriangle} label="Breakout" value={currentSignal.breakoutAlert || '-'} color="#f59e0b" />
             <Metric icon={Shield} label="Support" value={levels.support ? `Rs. ${Number(levels.support).toFixed(2)}` : '-'} color="#10b981" />
             <Metric icon={Target} label="Resistance" value={levels.resistance ? `Rs. ${Number(levels.resistance).toFixed(2)}` : '-'} color="#ec4899" />
           </div>
@@ -177,12 +189,15 @@ export default function OverlayApp() {
           <div className="mt-3 rounded-lg border border-white/8 bg-white/[0.03] p-2">
             <p className="mb-2 text-[10px] font-semibold text-text-muted">AI REASONING</p>
             <div className="space-y-1.5">
-              {currentSignal.reasons.slice(0, 3).map((reason) => (
+              {(currentSignal.reasons || []).slice(0, 3).map((reason) => (
                 <div key={reason} className="flex items-start gap-2 text-[11px] leading-snug text-text-secondary">
                   <Zap size={11} className="mt-0.5 shrink-0 text-neon-cyan" />
                   <span>{reason}</span>
                 </div>
               ))}
+              {(!currentSignal.reasons || currentSignal.reasons.length === 0) && (
+                <p className="text-[11px] text-text-muted">Live reasoning will appear when the stream publishes a signal frame.</p>
+              )}
             </div>
           </div>
 

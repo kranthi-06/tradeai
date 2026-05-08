@@ -1,5 +1,5 @@
 /**
- * NeuroTrade AI — API Service
+ * NeuroTrade AI API Service
  * Centralized API client for connecting to the FastAPI backend.
  * Handles market data, signals, news, opportunities, and AI chat.
  */
@@ -59,11 +59,6 @@ async function fetchApi(path, options = {}) {
 
 // ===== MARKET DATA =====
 
-/** Fetch OHLCV candle data */
-export async function fetchOHLCV(symbol, timeframe = '1d') {
-  return fetchApi(`/market/ohlcv/${encodeURIComponent(symbol)}?timeframe=${timeframe}`)
-}
-
 /** Fetch stock info and fundamentals */
 export async function fetchStockInfo(symbol) {
   return fetchApi(`/market/info/${encodeURIComponent(symbol)}`)
@@ -85,11 +80,6 @@ export async function fetchLiveSignal(symbol, timeframe = '1d') {
 /** Generate AI trading signal with Groq explanation */
 export async function generateSignal(symbol, timeframe = '1d') {
   return fetchApi(`/signals/generate/${encodeURIComponent(symbol)}?timeframe=${timeframe}`)
-}
-
-/** Fetch technical indicators */
-export async function fetchIndicators(symbol, timeframe = '1d') {
-  return fetchApi(`/signals/indicators/${encodeURIComponent(symbol)}?timeframe=${timeframe}`)
 }
 
 // ===== NEWS & SENTIMENT =====

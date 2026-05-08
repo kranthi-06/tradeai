@@ -1,88 +1,129 @@
 import { create } from 'zustand'
 import {
-  fetchWatchlist, fetchLiveSignal, fetchIndicators,
-  fetchMarketNews, fetchOpportunities, fetchSentiment,
+  fetchWatchlist,
+  fetchLiveSignal,
+  fetchMarketNews,
+  fetchOpportunities,
   checkHealth,
 } from '../services/api'
 
-// ===== FALLBACK SEED DATA (used when backend is offline) =====
-
-const watchlistSeed = [
-  { symbol: 'RELIANCE.NS', name: 'Reliance Industries', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
-  { symbol: 'TCS.NS', name: 'Tata Consultancy', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
-  { symbol: 'INFY.NS', name: 'Infosys', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
-  { symbol: 'HDFCBANK.NS', name: 'HDFC Bank', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
-  { symbol: 'ICICIBANK.NS', name: 'ICICI Bank', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
-  { symbol: 'WIPRO.NS', name: 'Wipro Ltd', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
-  { symbol: 'SBIN.NS', name: 'State Bank of India', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
-  { symbol: 'BHARTIARTL.NS', name: 'Bharti Airtel', price: 0, change: 0, change_percent: 0, signal: '—', score: 0 },
+const watchlistUniverse = [
+  'RELIANCE.NS',
+  'TCS.NS',
+  'INFY.NS',
+  'HDFCBANK.NS',
+  'ICICIBANK.NS',
+  'WIPRO.NS',
+  'SBIN.NS',
+  'BHARTIARTL.NS',
 ]
 
 const signalSeed = {
-  signal: 'HOLD',
-  confidence: 0,
-  trend: 'NEUTRAL',
-  trendStrength: 0,
-  reasons: ['Connecting to AI engine...'],
-  riskLevel: 'MODERATE',
-  stopLoss: 0,
-  takeProfit: 0,
-  entryPrice: 0,
+  signal: null,
+  confidence: null,
+  trend: null,
+  trendStrength: null,
+  reasons: [],
+  riskLevel: null,
+  stopLoss: null,
+  takeProfit: null,
+  entryPrice: null,
   support: [],
   resistance: [],
-  breakoutAlert: '',
+  breakoutAlert: null,
   candlePatterns: [],
-  momentumStrength: 0,
+  momentumStrength: null,
+  aiExplanation: '',
   source: 'initializing',
-  updatedAt: new Date().toISOString(),
+  updatedAt: null,
 }
 
 const indicatorSeed = {
-  rsi: 50,
-  macd: { value: 0, signal: 0, histogram: 0 },
-  ema20: 0,
-  ema50: 0,
-  sma200: 0,
-  atr: 0,
-  vwap: 0,
-  obv: 0,
-  bollingerBands: { upper: 0, middle: 0, lower: 0 },
-  stochasticRsi: 50,
-  momentum: 0,
-  trendDirection: 'SIDEWAYS',
-  volatility: 'MEDIUM',
-  overallScore: 50,
+  rsi: null,
+  macd: null,
+  ema20: null,
+  ema50: null,
+  sma200: null,
+  atr: null,
+  vwap: null,
+  obv: null,
+  bollingerBands: null,
+  stochasticRsi: null,
+  momentum: null,
+  trendDirection: null,
+  volatility: null,
+  overallScore: null,
 }
 
-function buildEquityCurve() {
-  return Array.from({ length: 60 }, (_, i) => {
-    const drift = i * 620
-    const wave = Math.sin(i / 4) * 3200
-    const benchmarkWave = Math.sin(i / 5) * 1800
-    return {
-      day: i + 1,
-      equity: Math.round(100000 + drift + wave),
-      benchmark: Math.round(100000 + i * 250 + benchmarkWave),
-    }
-  })
+function isNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value)
 }
 
-// ===== MARKET STORE (with live data fetching) =====
+function numberOrNull(value) {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function cleanSymbol(symbol = '') {
+  return String(symbol).replace('.NS', '').replace('.BO', '')
+}
+
+function normalizeReasons(value) {
+  if (Array.isArray(value)) return value.filter(Boolean)
+  if (typeof value === 'string' && value.trim()) return [value.trim()]
+  return []
+}
+
+function mergeUniqueStocks(groups) {
+  const seen = new Set()
+  return groups
+    .flat()
+    .filter(Boolean)
+    .map((stock) => {
+      const symbol = stock.symbol || stock.full_symbol || stock.name
+      return {
+        symbol: cleanSymbol(symbol),
+        fullSymbol: stock.full_symbol || stock.symbol || symbol,
+        name: stock.name || cleanSymbol(symbol),
+        price: numberOrNull(stock.price),
+        change: numberOrNull(stock.change),
+        change_percent: numberOrNull(stock.change_percent ?? stock.change),
+        score: numberOrNull(stock.score),
+        recommendation: stock.recommendation ?? null,
+        momentum: stock.momentum ?? null,
+        momentumScore: numberOrNull(stock.momentum_score),
+        category: stock.category ?? null,
+        signal: stock.signal ?? null,
+        sentiment: stock.sentiment ?? null,
+        risk: stock.risk ?? null,
+        trend: stock.trend ?? null,
+        rsi: numberOrNull(stock.rsi),
+        breakoutPotential: Boolean(stock.breakout_potential),
+        indicators: stock.indicators || null,
+        aiAnalysis: stock.ai_analysis || stock.aiAnalysis || '',
+      }
+    })
+    .filter((stock) => {
+      const key = stock.symbol || stock.fullSymbol
+      if (!key || seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+}
 
 export const useMarketStore = create((set, get) => ({
   activeSymbol: 'RELIANCE.NS',
   activeTimeframe: '1d',
-  marketData: {},
+  marketData: null,
   livePrice: null,
-  priceChange: 0,
-  priceChangePercent: 0,
-  volume: 0,
-  watchlist: watchlistSeed,
+  priceChange: null,
+  priceChangePercent: null,
+  volume: null,
+  watchlist: [],
   isLoading: false,
 
   setActiveSymbol: (symbol) => {
     set({ activeSymbol: symbol })
-    // Auto-fetch signal when symbol changes
     get().fetchSignal()
   },
   setActiveTimeframe: (activeTimeframe) => {
@@ -93,90 +134,87 @@ export const useMarketStore = create((set, get) => ({
   setLivePrice: (livePrice) => set({ livePrice }),
   setWatchlist: (watchlist) => set({ watchlist }),
 
-  /** Fetch live watchlist data from backend */
   fetchWatchlistData: async () => {
-    const symbols = get().watchlist.map((s) => s.symbol)
-    const data = await fetchWatchlist(symbols)
-    if (data?.stocks) {
-      set({
-        watchlist: data.stocks.map((s) => ({
-          symbol: s.symbol,
-          name: s.symbol.replace('.NS', '').replace('.BO', ''),
-          price: s.price || 0,
-          change: s.change_percent || 0,
-          change_percent: s.change_percent || 0,
-          signal: '—',
-          score: 0,
-        })),
-      })
-    }
+    const data = await fetchWatchlist(watchlistUniverse)
+    if (!data?.stocks) return
+
+    set({
+      watchlist: data.stocks.map((stock) => ({
+        symbol: stock.symbol,
+        name: stock.name || cleanSymbol(stock.symbol),
+        price: numberOrNull(stock.price),
+        change: numberOrNull(stock.change_percent ?? stock.change),
+        change_percent: numberOrNull(stock.change_percent ?? stock.change),
+        sentiment: stock.sentiment ?? null,
+        signal: stock.signal ?? null,
+        updatedAt: stock.updated_at || stock.timestamp || null,
+      })),
+    })
   },
 
-  /** Fetch live signal for active symbol */
   fetchSignal: async () => {
     const { activeSymbol, activeTimeframe } = get()
     set({ isLoading: true })
+
     const data = await fetchLiveSignal(activeSymbol, activeTimeframe)
-    if (data) {
-      set({
-        livePrice: data.price,
-        priceChange: data.change,
-        priceChangePercent: data.change_percent,
-        marketData: data,
-        isLoading: false,
-      })
-
-      // Update signal store
-      if (data.signal) {
-        const sig = data.signal
-        useSignalStore.getState().setCurrentSignal({
-          signal: sig.signal || 'HOLD',
-          confidence: sig.confidence || 0,
-          trend: sig.trend || 'NEUTRAL',
-          trendStrength: sig.trend_strength || 0,
-          reasons: sig.reasons || sig.reason || [],
-          riskLevel: sig.risk_level || 'MODERATE',
-          stopLoss: sig.stop_loss || 0,
-          takeProfit: sig.take_profit || 0,
-          entryPrice: sig.entry_price || data.price || 0,
-          support: sig.support_levels || [],
-          resistance: sig.resistance_levels || [],
-          breakoutAlert: sig.breakout_alert || '',
-          candlePatterns: sig.candle_patterns || [],
-          momentumStrength: sig.momentum_strength || 0,
-          aiExplanation: sig.ai_explanation || '',
-          source: 'live-api',
-          updatedAt: new Date().toISOString(),
-        })
-      }
-
-      // Update indicators
-      if (data.indicators) {
-        const ind = data.indicators
-        useSignalStore.getState().setIndicators({
-          rsi: ind.rsi || 50,
-          macd: ind.macd || { value: 0, signal: 0, histogram: 0 },
-          ema20: ind.ema20 || ind.ema_20 || 0,
-          ema50: ind.ema50 || ind.ema_50 || 0,
-          sma200: ind.sma200 || ind.sma_200 || 0,
-          atr: ind.atr || 0,
-          vwap: ind.vwap || 0,
-          obv: ind.obv || 0,
-          bollingerBands: ind.bollinger_bands || ind.bollingerBands || { upper: 0, middle: 0, lower: 0 },
-          stochasticRsi: ind.stochastic_rsi || ind.stochasticRsi || 50,
-          momentum: ind.momentum || 0,
-          trendDirection: ind.trend_direction || ind.trendDirection || 'SIDEWAYS',
-          volatility: ind.volatility || 'MEDIUM',
-          overallScore: ind.overall_score || ind.overallScore || 50,
-        })
-      }
-    } else {
+    if (!data) {
       set({ isLoading: false })
+      return
+    }
+
+    set({
+      livePrice: numberOrNull(data.price),
+      priceChange: numberOrNull(data.change),
+      priceChangePercent: numberOrNull(data.change_percent),
+      volume: numberOrNull(data.volume),
+      marketData: data,
+      isLoading: false,
+    })
+
+    if (data.signal) {
+      const signal = data.signal
+      useSignalStore.getState().setCurrentSignal({
+        signal: signal.signal || null,
+        confidence: numberOrNull(signal.confidence),
+        trend: signal.trend || null,
+        trendStrength: numberOrNull(signal.trend_strength ?? signal.trendStrength),
+        reasons: normalizeReasons(signal.reasons ?? signal.reason),
+        riskLevel: signal.risk_level || signal.riskLevel || null,
+        stopLoss: numberOrNull(signal.stop_loss ?? signal.stopLoss),
+        takeProfit: numberOrNull(signal.take_profit ?? signal.takeProfit),
+        entryPrice: numberOrNull(signal.entry_price ?? signal.entryPrice ?? data.price),
+        support: Array.isArray(signal.support_levels) ? signal.support_levels : [],
+        resistance: Array.isArray(signal.resistance_levels) ? signal.resistance_levels : [],
+        breakoutAlert: signal.breakout_alert || null,
+        candlePatterns: Array.isArray(signal.candle_patterns) ? signal.candle_patterns : [],
+        momentumStrength: numberOrNull(signal.momentum_strength ?? signal.momentumStrength),
+        aiExplanation: signal.ai_explanation || '',
+        source: 'live-api',
+        updatedAt: new Date().toISOString(),
+      })
+    }
+
+    if (data.indicators) {
+      const indicators = data.indicators
+      useSignalStore.getState().setIndicators({
+        rsi: numberOrNull(indicators.rsi),
+        macd: indicators.macd || null,
+        ema20: numberOrNull(indicators.ema20 ?? indicators.ema_20),
+        ema50: numberOrNull(indicators.ema50 ?? indicators.ema_50),
+        sma200: numberOrNull(indicators.sma200 ?? indicators.sma_200),
+        atr: numberOrNull(indicators.atr),
+        vwap: numberOrNull(indicators.vwap),
+        obv: numberOrNull(indicators.obv),
+        bollingerBands: indicators.bollinger_bands || indicators.bollingerBands || null,
+        stochasticRsi: numberOrNull(indicators.stochastic_rsi ?? indicators.stochasticRsi),
+        momentum: numberOrNull(indicators.momentum),
+        trendDirection: indicators.trend_direction || indicators.trendDirection || null,
+        volatility: indicators.volatility || null,
+        overallScore: numberOrNull(indicators.overall_score ?? indicators.overallScore),
+      })
     }
   },
 }))
-
-// ===== SIGNAL STORE =====
 
 export const useSignalStore = create((set) => ({
   currentSignal: signalSeed,
@@ -186,140 +224,144 @@ export const useSignalStore = create((set) => ({
   lastStreamMessage: null,
 
   setCurrentSignal: (currentSignal) =>
-    set((state) => ({
-      currentSignal: { ...state.currentSignal, ...currentSignal },
-      signalHistory: [
-        ...state.signalHistory.slice(-24),
-        {
-          time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }),
-          signal: currentSignal.signal || state.currentSignal.signal,
-          confidence: currentSignal.confidence ?? state.currentSignal.confidence,
-          price: currentSignal.entryPrice ?? state.currentSignal.entryPrice,
-        },
-      ],
-    })),
-  setIndicators: (indicators) => set({ indicators }),
+    set((state) => {
+      const nextSignal = { ...state.currentSignal, ...currentSignal }
+      const shouldRecord = Boolean(nextSignal.signal || isNumber(nextSignal.confidence) || isNumber(nextSignal.entryPrice))
+
+      return {
+        currentSignal: nextSignal,
+        signalHistory: shouldRecord
+          ? [
+              ...state.signalHistory.slice(-24),
+              {
+                time: new Date().toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: false,
+                }),
+                signal: nextSignal.signal,
+                confidence: nextSignal.confidence,
+                price: nextSignal.entryPrice,
+                source: nextSignal.source,
+              },
+            ]
+          : state.signalHistory,
+      }
+    }),
+  setIndicators: (indicators) => set({ indicators: { ...indicatorSeed, ...indicators } }),
   setStreamStatus: (streamStatus) => set({ streamStatus }),
   addSignalTick: (signalTick) =>
-    set((state) => ({
-      currentSignal: { ...state.currentSignal, ...signalTick },
-      signalHistory: [
-        ...state.signalHistory.slice(-24),
-        {
-          time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }),
-          signal: signalTick.signal || state.currentSignal.signal,
-          confidence: signalTick.confidence ?? state.currentSignal.confidence,
-          price: signalTick.entryPrice ?? state.currentSignal.entryPrice,
-        },
-      ],
-      lastStreamMessage: signalTick,
-    })),
+    set((state) => {
+      const nextSignal = { ...state.currentSignal, ...signalTick }
+      const shouldRecord = Boolean(nextSignal.signal || isNumber(nextSignal.confidence) || isNumber(nextSignal.entryPrice))
+
+      return {
+        currentSignal: nextSignal,
+        signalHistory: shouldRecord
+          ? [
+              ...state.signalHistory.slice(-24),
+              {
+                time: new Date().toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: false,
+                }),
+                signal: nextSignal.signal,
+                confidence: nextSignal.confidence,
+                price: nextSignal.entryPrice,
+                source: nextSignal.source,
+              },
+            ]
+          : state.signalHistory,
+        lastStreamMessage: signalTick,
+      }
+    }),
 }))
 
-// ===== SENTIMENT STORE (with live data fetching) =====
-
-export const useSentimentStore = create((set, get) => ({
-  overallSentiment: 'NEUTRAL',
-  sentimentScore: 50,
-  fearGreedIndex: 50,
+export const useSentimentStore = create((set) => ({
+  overallSentiment: null,
+  sentimentScore: null,
+  fearGreedIndex: null,
   news: [],
   aiSummary: null,
   trendingStocks: [],
+  opportunitySummary: null,
+  newsLoading: false,
+  opportunitiesLoading: false,
   isLoading: false,
 
   setOverallSentiment: (overallSentiment) => set({ overallSentiment }),
   setNews: (news) => set({ news }),
   setTrendingStocks: (trendingStocks) => set({ trendingStocks }),
 
-  /** Fetch live news + sentiment from backend */
   fetchNews: async () => {
-    set({ isLoading: true })
+    set({ newsLoading: true, isLoading: true })
     const data = await fetchMarketNews()
-    if (data) {
-      const articles = (data.articles || []).map((a, i) => ({
-        id: i + 1,
-        title: a.title || '',
-        description: a.description || '',
-        source: a.source || 'Unknown',
-        sentiment: a.sentiment || 'neutral',
-        time: a.time_ago || a.published_at || 'recently',
-        impact: a.impact || 'MEDIUM',
-        url: a.url || '',
-      }))
 
-      set({
-        news: articles,
-        overallSentiment: data.sentiment?.overall || 'NEUTRAL',
-        sentimentScore: data.sentiment?.score || 50,
-        fearGreedIndex: data.sentiment?.fear_greed || 50,
-        aiSummary: data.ai_summary || null,
-        isLoading: false,
-      })
-    } else {
-      set({ isLoading: false })
+    if (!data) {
+      set({ newsLoading: false, isLoading: false })
+      return
     }
+
+    const articles = (data.articles || []).map((article, index) => ({
+      id: article.url || `${article.title}-${index}`,
+      title: article.title || '',
+      description: article.description || '',
+      source: article.source || 'Unknown',
+      sentiment: article.sentiment || null,
+      sentimentScore: numberOrNull(article.sentiment_score),
+      time: article.time_ago || article.published_at || '',
+      publishedAt: article.published_at || '',
+      impact: article.impact || null,
+      url: article.url || '',
+    }))
+
+    set({
+      news: articles.filter((article) => article.title),
+      overallSentiment: data.sentiment?.overall ?? null,
+      sentimentScore: numberOrNull(data.sentiment?.score),
+      fearGreedIndex: numberOrNull(data.sentiment?.fear_greed),
+      aiSummary: data.ai_summary || null,
+      newsLoading: false,
+      isLoading: false,
+    })
   },
 
-  /** Fetch trending/opportunity stocks from backend */
   fetchOpportunities: async () => {
+    set({ opportunitiesLoading: true, isLoading: true })
     const data = await fetchOpportunities()
-    if (data) {
-      const trending = [...(data.trending || []), ...(data.momentum || [])].slice(0, 8)
-      set({
-        trendingStocks: trending.map((s) => ({
-          symbol: s.symbol,
-          score: s.score || 0,
-          recommendation: s.recommendation || 'Hold',
-          momentum: s.momentum || 'LOW',
-          change: s.change_percent || 0,
-          category: s.category || 'Active',
-          price: s.price || 0,
-          signal: s.signal || 'HOLD',
-          rsi: s.rsi || 50,
-          trend: s.trend || 'SIDEWAYS',
-        })),
-      })
+
+    if (!data) {
+      set({ opportunitiesLoading: false, isLoading: false })
+      return
     }
+
+    const merged = mergeUniqueStocks([
+      data.trending || [],
+      data.breakout || [],
+      data.safest || [],
+      data.momentum || [],
+      data.all_scanned || [],
+    ])
+
+    set({
+      trendingStocks: merged,
+      opportunitySummary: {
+        totalScanned: numberOrNull(data.total_scanned),
+        updatedAt: new Date().toISOString(),
+      },
+      opportunitiesLoading: false,
+      isLoading: false,
+    })
   },
 }))
-
-// ===== BACKTEST STORE =====
 
 export const useBacktestStore = create((set) => ({
-  results: {
-    winRate: 72.4,
-    totalTrades: 347,
-    profitFactor: 2.31,
-    sharpeRatio: 1.87,
-    maxDrawdown: -8.4,
-    roi: 34.7,
-    avgWin: 2.8,
-    avgLoss: -1.2,
-    bestTrade: 12.4,
-    worstTrade: -5.6,
-    consecutiveWins: 8,
-    consecutiveLosses: 3,
-  },
-  equityCurve: buildEquityCurve(),
-  monthlyReturns: [
-    { month: 'Jan', return: 4.2 },
-    { month: 'Feb', return: -1.3 },
-    { month: 'Mar', return: 6.8 },
-    { month: 'Apr', return: 2.1 },
-    { month: 'May', return: -0.7 },
-    { month: 'Jun', return: 5.4 },
-    { month: 'Jul', return: 3.2 },
-    { month: 'Aug', return: -2.1 },
-    { month: 'Sep', return: 7.6 },
-    { month: 'Oct', return: 1.9 },
-    { month: 'Nov', return: 4.5 },
-    { month: 'Dec', return: 3.1 },
-  ],
-
+  results: null,
+  equityCurve: [],
+  monthlyReturns: [],
   setResults: (results) => set({ results }),
 }))
-
-// ===== UI STORE =====
 
 export const useUIStore = create((set) => ({
   sidebarCollapsed: false,
@@ -340,12 +382,10 @@ export const useUIStore = create((set) => ({
       notifications: state.notifications.filter((notification) => notification.id !== id),
     })),
 
-  /** Check backend health and auto-fetch data if connected */
   checkBackendAndFetch: async () => {
     const health = await checkHealth()
     if (health?.status === 'healthy') {
       set({ backendConnected: true })
-      // Kick off live data fetching
       useMarketStore.getState().fetchWatchlistData()
       useMarketStore.getState().fetchSignal()
       useSentimentStore.getState().fetchNews()

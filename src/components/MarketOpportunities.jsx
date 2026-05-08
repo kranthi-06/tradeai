@@ -1,123 +1,161 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { TrendingUp, TrendingDown, Star, ArrowUpRight, Flame, Shield, Zap, RefreshCw } from 'lucide-react'
+import { Flame, RefreshCw, Shield, Sparkles, Target, Zap } from 'lucide-react'
 import { useSentimentStore, useUIStore } from '../store'
+import {
+  buildOpportunityReasons,
+  EmptyState,
+  formatPercent,
+  formatPrice,
+  isNumber,
+  LiveBadge,
+  movementTone,
+  PanelHeader,
+  signalTone,
+} from './LiveDataStates'
+
+const filters = [
+  { id: 'all', label: 'Strongest', icon: Sparkles },
+  { id: 'Breakout', label: 'Breakouts', icon: Zap },
+  { id: 'Safest', label: 'Safest', icon: Shield },
+  { id: 'Trending', label: 'Momentum', icon: Flame },
+]
 
 export default function MarketOpportunities() {
-  const { trendingStocks, fetchOpportunities, isLoading } = useSentimentStore()
+  const { trendingStocks, fetchOpportunities, opportunitiesLoading, opportunitySummary } = useSentimentStore()
   const { backendConnected } = useUIStore()
+  const [activeFilter, setActiveFilter] = useState('all')
 
   useEffect(() => {
-    if (backendConnected) {
-      fetchOpportunities()
-    }
+    if (backendConnected) fetchOpportunities()
   }, [backendConnected, fetchOpportunities])
 
-  const getCategoryIcon = (cat) => {
-    switch (cat) {
-      case 'Trending': return <Flame size={10} className="text-neon-orange" />
-      case 'Breakout': return <Zap size={10} className="text-neon-cyan" />
-      case 'Safest': return <Shield size={10} className="text-neon-green" />
-      default: return <Star size={10} className="text-neon-purple" />
+  const filteredStocks = useMemo(() => {
+    if (activeFilter === 'all') return trendingStocks
+    if (activeFilter === 'Trending') {
+      return trendingStocks.filter((stock) => stock.category === 'Trending' || stock.momentum === 'HIGH')
     }
-  }
-
-  const getScoreColor = (score) => {
-    if (score >= 80) return '#10b981'
-    if (score >= 60) return '#00f0ff'
-    if (score >= 40) return '#f59e0b'
-    return '#ef4444'
-  }
+    return trendingStocks.filter((stock) => stock.category === activeFilter || (activeFilter === 'Breakout' && stock.breakoutPotential))
+  }, [activeFilter, trendingStocks])
 
   return (
-    <div className="card p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-text-secondary">AI Opportunities</h3>
-        <div className="flex items-center gap-2">
-          {isLoading && <RefreshCw size={12} className="text-neon-cyan animate-spin" />}
-          {backendConnected && <span className="text-[9px] text-neon-green font-semibold mono">● LIVE</span>}
+    <section className="card panel-card opportunities-panel">
+      <PanelHeader
+        icon={Target}
+        eyebrow="AI Stock Opportunities"
+        title="Opportunity Radar"
+        action={<LiveBadge connected={backendConnected} loading={opportunitiesLoading} />}
+      />
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="segmented-control">
+          {filters.map((filter) => {
+            const Icon = filter.icon
+            const active = activeFilter === filter.id
+            return (
+              <button
+                key={filter.id}
+                className={active ? 'active' : ''}
+                onClick={() => setActiveFilter(filter.id)}
+                type="button"
+              >
+                <Icon size={13} />
+                <span>{filter.label}</span>
+              </button>
+            )
+          })}
         </div>
-      </div>
 
-      <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
-        {trendingStocks.length === 0 && !isLoading && (
-          <p className="text-[11px] text-text-muted text-center py-6">
-            {backendConnected ? 'Scanning market...' : 'Connect backend for live opportunities'}
-          </p>
+        {isNumber(opportunitySummary?.totalScanned) && (
+          <span className="mono text-[10px] text-text-muted">
+            {opportunitySummary.totalScanned} symbols scanned
+          </span>
         )}
-
-        {trendingStocks.map((stock, i) => (
-          <motion.div
-            key={stock.symbol}
-            className="p-3 rounded-lg cursor-pointer transition-all hover:scale-[1.01]"
-            style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.04)' }}
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: i * 0.05 }}
-          >
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold text-text-primary">{stock.symbol}</span>
-                <span className="flex items-center gap-0.5 text-[9px] px-1.5 py-0.5 rounded-md" style={{
-                  background: 'rgba(255,255,255,0.05)',
-                  border: '1px solid rgba(255,255,255,0.08)',
-                }}>
-                  {getCategoryIcon(stock.category)}
-                  <span className="text-text-muted ml-0.5">{stock.category}</span>
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <div className="text-right">
-                  <span className="text-xs font-bold mono" style={{ color: getScoreColor(stock.score) }}>
-                    {stock.score}
-                  </span>
-                  <span className="text-[9px] text-text-muted">/100</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                {stock.price > 0 && (
-                  <span className="text-[11px] text-text-secondary mono">₹{Number(stock.price).toLocaleString('en-IN')}</span>
-                )}
-                <span className={`text-[11px] flex items-center gap-0.5 font-semibold ${
-                  stock.change >= 0 ? 'text-neon-green' : 'text-neon-red'
-                }`}>
-                  {stock.change >= 0 ? <ArrowUpRight size={10} /> : <TrendingDown size={10} />}
-                  {stock.change >= 0 ? '+' : ''}{typeof stock.change === 'number' ? stock.change.toFixed(2) : stock.change}%
-                </span>
-              </div>
-
-              <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold mono ${
-                stock.recommendation === 'Strong Buy' ? 'bg-neon-green/15 text-neon-green' :
-                stock.recommendation === 'Buy' ? 'bg-neon-cyan/15 text-neon-cyan' :
-                stock.recommendation === 'Sell' ? 'bg-neon-red/15 text-neon-red' :
-                'bg-neon-orange/15 text-neon-orange'
-              }`}>
-                {stock.recommendation}
-              </span>
-            </div>
-
-            {/* Momentum bar */}
-            <div className="mt-2">
-              <div className="flex justify-between text-[9px] text-text-muted mb-0.5">
-                <span>Momentum</span>
-                <span className="font-semibold" style={{ color: getScoreColor(stock.score) }}>{stock.momentum}</span>
-              </div>
-              <div className="w-full h-1 rounded-full bg-dark-700">
-                <motion.div
-                  className="h-1 rounded-full"
-                  style={{ background: getScoreColor(stock.score) }}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${stock.score}%` }}
-                  transition={{ delay: 0.2 + i * 0.05, duration: 0.8 }}
-                />
-              </div>
-            </div>
-          </motion.div>
-        ))}
       </div>
-    </div>
+
+      {filteredStocks.length === 0 ? (
+        <EmptyState
+          icon={backendConnected ? RefreshCw : Target}
+          loading={backendConnected}
+          title={backendConnected ? 'Scanning live stock opportunities...' : 'Waiting for live opportunities...'}
+          detail="The scanner has not returned a qualifying stock yet."
+        />
+      ) : (
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          {filteredStocks.slice(0, 8).map((stock, index) => {
+            const recommendationTone = signalTone(stock.recommendation || stock.signal)
+            const changeTone = movementTone(stock.change_percent)
+            const reasons = buildOpportunityReasons(stock)
+
+            return (
+              <motion.article
+                key={`${stock.symbol}-${stock.category || index}`}
+                className="opportunity-card"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.04 }}
+                whileHover={{ y: -2 }}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-base font-semibold text-text-primary">{stock.symbol}</h4>
+                      {stock.category && (
+                        <span className="micro-chip border-white/10 bg-white/[0.04] text-text-secondary">
+                          {stock.category}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-text-muted">{stock.name || stock.fullSymbol}</p>
+                  </div>
+
+                  {(stock.recommendation || stock.signal) && (
+                    <span className={`micro-chip ${recommendationTone.bg} ${recommendationTone.text} ${recommendationTone.border}`}>
+                      {stock.recommendation || stock.signal}
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  {formatPrice(stock.price) && (
+                    <span className="mono text-sm font-semibold text-text-primary">{formatPrice(stock.price)}</span>
+                  )}
+                  {formatPercent(stock.change_percent) && (
+                    <span className={`inline-flex items-center gap-1 text-sm font-semibold ${changeTone.text}`}>
+                      {formatPercent(stock.change_percent)}
+                    </span>
+                  )}
+                  {isNumber(stock.score) && (
+                    <span className="micro-chip border-neon-cyan/20 bg-neon-cyan/10 text-neon-cyan">
+                      Score {stock.score}
+                    </span>
+                  )}
+                  {stock.sentiment && (
+                    <span className={`micro-chip ${signalTone(stock.sentiment).bg} ${signalTone(stock.sentiment).text} ${signalTone(stock.sentiment).border}`}>
+                      {stock.sentiment}
+                    </span>
+                  )}
+                </div>
+
+                {stock.aiAnalysis ? (
+                  <p className="mt-4 line-clamp-3 text-xs leading-relaxed text-text-secondary">{stock.aiAnalysis}</p>
+                ) : reasons.length > 0 ? (
+                  <div className="mt-4 space-y-1.5">
+                    {reasons.slice(0, 4).map((reason) => (
+                      <div key={reason} className="reason-line">
+                        <span className="reason-dot" />
+                        <span>{reason}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-4 text-xs text-text-muted">AI reasoning is waiting for a richer live payload for this stock.</p>
+                )}
+              </motion.article>
+            )
+          })}
+        </div>
+      )}
+    </section>
   )
 }
