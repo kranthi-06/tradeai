@@ -177,6 +177,27 @@ export async function checkHealth() {
   return fetchApi('/status')
 }
 
+// ===== VISION HUD =====
+
+export async function fetchVisionStatus() {
+  return fetchApi('/vision/status')
+}
+
+export async function startVisionReading(payload = {}) {
+  return fetchApi('/vision/start', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+}
+
+export async function stopVisionReading() {
+  return fetchApi('/vision/stop', { method: 'POST' })
+}
+
+export async function analyzeVisionSnapshot() {
+  return fetchApi('/vision/snapshot')
+}
+
 // Legacy export for backward compatibility
 export async function apiRequest(path, options = {}) {
   return fetchApi(path, options)

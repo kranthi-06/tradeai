@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
 import {
   fetchWatchlist,
   fetchLiveSignal,
@@ -395,3 +396,179 @@ export const useUIStore = create((set) => ({
     }
   },
 }))
+
+const defaultWindows = [
+  {
+    id: 'chart-RELIANCE.NS',
+    type: 'chart',
+    title: 'RELIANCE.NS / TradingView',
+    symbol: 'RELIANCE.NS',
+    x: 24,
+    y: 72,
+    width: 760,
+    height: 520,
+    z: 10,
+    minimized: false,
+  },
+  {
+    id: 'neural-feed',
+    type: 'signals',
+    title: 'Neural Signal Feed',
+    x: 812,
+    y: 72,
+    width: 420,
+    height: 520,
+    z: 11,
+    minimized: false,
+  },
+  {
+    id: 'watchlist-matrix',
+    type: 'watchlist',
+    title: 'Liquidity Matrix',
+    x: 24,
+    y: 616,
+    width: 520,
+    height: 330,
+    z: 9,
+    minimized: false,
+  },
+  {
+    id: 'opportunity-radar',
+    type: 'opportunities',
+    title: 'Opportunity Radar',
+    x: 568,
+    y: 616,
+    width: 664,
+    height: 330,
+    z: 8,
+    minimized: false,
+  },
+]
+
+function clampWindowPosition(windowPatch) {
+  const maxX = Math.max(0, window.innerWidth - 220)
+  const maxY = Math.max(48, window.innerHeight - 120)
+  return {
+    ...windowPatch,
+    x: Math.min(Math.max(0, windowPatch.x), maxX),
+    y: Math.min(Math.max(48, windowPatch.y), maxY),
+  }
+}
+
+export const useOSStore = create(
+  persist(
+    (set, get) => ({
+      windows: defaultWindows,
+      nextZ: 20,
+      activeWindowId: 'neural-feed',
+      visionDocked: true,
+
+      focusWindow: (id) =>
+        set((state) => {
+          const nextZ = state.nextZ + 1
+          return {
+            nextZ,
+            activeWindowId: id,
+            windows: state.windows.map((item) =>
+              item.id === id ? { ...item, z: nextZ, minimized: false } : item
+            ),
+          }
+        }),
+
+      spawnWindow: (type, payload = {}) =>
+        set((state) => {
+          const symbol = payload.symbol || 'RELIANCE.NS'
+          const id = payload.id || `${type}-${symbol}-${Date.now()}`
+          const existing = state.windows.find((item) => item.id === id)
+          if (existing) {
+            const nextZ = state.nextZ + 1
+            return {
+              nextZ,
+              activeWindowId: id,
+              windows: state.windows.map((item) =>
+                item.id === id ? { ...item, z: nextZ, minimized: false } : item
+              ),
+            }
+          }
+
+          const nextZ = state.nextZ + 1
+          const offset = state.windows.length * 22
+          const titleByType = {
+            chart: `${symbol} / TradingView`,
+            signals: 'Neural Signal Feed',
+            watchlist: 'Liquidity Matrix',
+            opportunities: 'Opportunity Radar',
+            copilot: 'AI Execution Copilot',
+          }
+          const nextWindow = clampWindowPosition({
+            id,
+            type,
+            title: payload.title || titleByType[type] || 'Market Instance',
+            symbol,
+            x: payload.x ?? 72 + offset,
+            y: payload.y ?? 96 + offset,
+            width: payload.width ?? (type === 'chart' ? 780 : 430),
+            height: payload.height ?? (type === 'chart' ? 520 : 460),
+            z: nextZ,
+            minimized: false,
+            meta: payload.meta || null,
+          })
+
+          return {
+            nextZ,
+            activeWindowId: id,
+            windows: [...state.windows, nextWindow],
+          }
+        }),
+
+      updateWindow: (id, patch) =>
+        set((state) => ({
+          windows: state.windows.map((item) =>
+            item.id === id ? { ...item, ...patch } : item
+          ),
+        })),
+
+      minimizeWindow: (id) =>
+        set((state) => ({
+          windows: state.windows.map((item) =>
+            item.id === id ? { ...item, minimized: true } : item
+          ),
+          activeWindowId: state.activeWindowId === id ? null : state.activeWindowId,
+        })),
+
+      closeWindow: (id) =>
+        set((state) => ({
+          windows: state.windows.filter((item) => item.id !== id),
+          activeWindowId: state.activeWindowId === id ? null : state.activeWindowId,
+        })),
+
+      snapWindow: (id, zone) => {
+        const width = window.innerWidth
+        const height = window.innerHeight
+        const strip = 40
+        const dock = 64
+        const gap = 12
+        const zones = {
+          left: { x: gap, y: strip + gap, width: Math.floor(width * 0.5) - gap * 2, height: height - strip - dock - gap * 2 },
+          right: { x: Math.floor(width * 0.5) + gap, y: strip + gap, width: Math.floor(width * 0.5) - gap * 2, height: height - strip - dock - gap * 2 },
+          max: { x: gap, y: strip + gap, width: width - gap * 2, height: height - strip - dock - gap * 2 },
+        }
+        get().updateWindow(id, zones[zone] || zones.max)
+        get().focusWindow(id)
+      },
+
+      restoreWindow: (id) => get().focusWindow(id),
+      resetWorkspace: () => set({ windows: defaultWindows, nextZ: 20, activeWindowId: 'neural-feed' }),
+      setVisionDocked: (visionDocked) => set({ visionDocked }),
+    }),
+    {
+      name: 'neurotrade-market-os',
+      partialize: (state) => ({
+        windows: state.windows,
+        nextZ: state.nextZ,
+        activeWindowId: state.activeWindowId,
+        visionDocked: state.visionDocked,
+      }),
+    }
+  )
+)
