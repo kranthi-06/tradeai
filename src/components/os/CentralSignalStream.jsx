@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { AlertCircle, ArrowUpRight, ArrowDownRight, Activity, Cpu, ShieldAlert, Zap } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, ArrowDownRight, Activity, Cpu, ShieldAlert, Zap, Target } from 'lucide-react'
 import { useSignalStore, useOSStore } from '../../store'
 
 export default function CentralSignalStream() {
