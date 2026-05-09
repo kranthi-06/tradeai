@@ -7,6 +7,7 @@ import Watchlist from '../Watchlist'
 import AIMarketCopilot from './windows/AIMarketCopilot'
 import NeuralSignalFeed from './windows/NeuralSignalFeed'
 import TradingViewSurface from './windows/TradingViewSurface'
+import LiveNewsEngine from './windows/LiveNewsEngine'
 
 const spring = { type: 'spring', stiffness: 300, damping: 30 }
 
@@ -16,6 +17,7 @@ function WindowContent({ windowState }) {
   if (windowState.type === 'watchlist') return <Watchlist />
   if (windowState.type === 'opportunities') return <MarketOpportunities />
   if (windowState.type === 'copilot') return <AIMarketCopilot />
+  if (windowState.type === 'news') return <LiveNewsEngine />
   return <NeuralSignalFeed />
 }
 
