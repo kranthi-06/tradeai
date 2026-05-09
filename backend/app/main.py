@@ -105,7 +105,7 @@ async def lifespan(app: FastAPI):
         await realtime_bus.start_listener(lambda channel, data: ws_manager.broadcast(data, channel))
         logger.info("✅ Redis realtime bus connected")
     except Exception as e:
-        raise RuntimeError(f"Redis realtime bus unavailable: {e}")
+        logger.warning(f"⚠️ Redis realtime bus unavailable, websockets will run in single-node mode: {e}")
 
     logger.info("✅ Groq API key configured")
     logger.info("✅ NewsAPI key configured")

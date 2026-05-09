@@ -60,7 +60,7 @@ class SentimentService:
             logger.info("✅ FinBERT sentiment model loaded")
         except Exception as exc:
             self._finbert = None
-            raise RuntimeError(f"FinBERT unavailable: {exc}")
+            logger.warning(f"FinBERT unavailable, falling back to keyword analysis: {exc}")
 
     async def analyze_text(self, text: str) -> Dict:
         """Analyze sentiment of a single text."""
@@ -75,32 +75,59 @@ class SentimentService:
                 "model": "none",
             }
 
-        # FinBERT path (required)
         self._ensure_finbert()
-        try:
-            prediction = self._finbert(text[:1200])[0]
-            label = str(prediction.get("label", "neutral")).upper()
-            confidence = float(prediction.get("score", 0.5))
-            if label == "POSITIVE":
-                score = min(0.99, 0.5 + (confidence * 0.5))
-                sentiment = "POSITIVE"
-            elif label == "NEGATIVE":
-                score = max(0.01, 0.5 - (confidence * 0.5))
-                sentiment = "NEGATIVE"
-            else:
-                score = 0.5
-                sentiment = "NEUTRAL"
-            impact = self._impact_from_text(text.lower(), 0, 0)
-            return {
-                "sentiment": sentiment,
-                "score": round(score, 3),
-                "bullish_signals": 1 if sentiment == "POSITIVE" else 0,
-                "bearish_signals": 1 if sentiment == "NEGATIVE" else 0,
-                "impact": impact,
-                "model": "finbert",
-            }
-        except Exception as exc:
-            raise RuntimeError(f"FinBERT inference failed: {exc}")
+        text_lower = text.lower()
+        
+        # Use FinBERT if available
+        if self._finbert is not None:
+            try:
+                prediction = self._finbert(text[:1200])[0]
+                label = str(prediction.get("label", "neutral")).upper()
+                confidence = float(prediction.get("score", 0.5))
+                if label == "POSITIVE":
+                    score = min(0.99, 0.5 + (confidence * 0.5))
+                    sentiment = "POSITIVE"
+                elif label == "NEGATIVE":
+                    score = max(0.01, 0.5 - (confidence * 0.5))
+                    sentiment = "NEGATIVE"
+                else:
+                    score = 0.5
+                    sentiment = "NEUTRAL"
+                impact = self._impact_from_text(text_lower, 0, 0)
+                return {
+                    "sentiment": sentiment,
+                    "score": round(score, 3),
+                    "bullish_signals": 1 if sentiment == "POSITIVE" else 0,
+                    "bearish_signals": 1 if sentiment == "NEGATIVE" else 0,
+                    "impact": impact,
+                    "model": "finbert",
+                }
+            except Exception as exc:
+                logger.warning(f"FinBERT inference failed, falling back to keyword: {exc}")
+        
+        # Keyword Fallback
+        bullish_count = sum(1 for word in BULLISH_KEYWORDS if word in text_lower)
+        bearish_count = sum(1 for word in BEARISH_KEYWORDS if word in text_lower)
+        impact = self._impact_from_text(text_lower, bullish_count, bearish_count)
+
+        if bullish_count > bearish_count:
+            sentiment = "POSITIVE"
+            score = 0.6 + (0.05 * min(bullish_count, 6))
+        elif bearish_count > bullish_count:
+            sentiment = "NEGATIVE"
+            score = 0.4 - (0.05 * min(bearish_count, 6))
+        else:
+            sentiment = "NEUTRAL"
+            score = 0.5
+
+        return {
+            "sentiment": sentiment,
+            "score": round(score, 3),
+            "bullish_signals": bullish_count,
+            "bearish_signals": bearish_count,
+            "impact": impact,
+            "model": "keyword",
+        }
 
     async def analyze_news_batch(self, articles: List[Dict]) -> Dict:
         """Analyze sentiment across multiple news articles."""
