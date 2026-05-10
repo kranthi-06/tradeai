@@ -43,3 +43,5 @@ vision/models/*.pt
 
 # Local generated media
 vision/sample_detection.jpg
+
+.vercel
