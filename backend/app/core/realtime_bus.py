@@ -51,7 +51,7 @@ class RealtimeBus:
             self._redis = None
             logger.info("Redis realtime bus disconnected")
 
-    async def publish(self, channel: str, payload: dict):
+    async def publish(self, channel: str, payload: dict) -> bool:
         try:
             if self._redis is None:
                 await self.connect()
@@ -60,8 +60,10 @@ class RealtimeBus:
                 "data": payload,
             }
             await self._redis.publish(f"neurotrade:{channel}", json.dumps(envelope))
+            return True
         except Exception as exc:
             logger.warning(f"Realtime bus publish skipped (Redis unavailable): {exc}")
+            return False
 
     async def validate_loopback(self, timeout_seconds: float = 2.5) -> bool:
         """

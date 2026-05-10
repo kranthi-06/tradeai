@@ -1,0 +1,807 @@
+/* ═══════════════════════════════════════════════
+   GHOST VISION AI — HUD OVERLAY STYLES
+   Cinematic · Tactical · Premium · Glassmorphic
+   ═══════════════════════════════════════════════ */
+
+/* ─── Root Container ─── */
+.ov-root {
+  min-height: 100vh;
+  background: transparent;
+  padding: 6px;
+  font-family: 'Inter', sans-serif;
+  color: #f4f7fb;
+  user-select: none;
+}
+
+/* ─── Main Panel ─── */
+.ov-panel {
+  width: min(390px, calc(100vw - 16px));
+  border: 1px solid rgba(0, 240, 255, 0.18);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(8, 12, 24, 0.92) 0%, rgba(3, 7, 18, 0.88) 100%);
+  box-shadow:
+    0 0 40px rgba(0, 240, 255, 0.08),
+    0 20px 80px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(32px) saturate(1.4);
+  -webkit-backdrop-filter: blur(32px) saturate(1.4);
+  overflow: hidden;
+  position: relative;
+}
+
+.ov-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 240, 255, 0.12) 0%,
+    transparent 40%,
+    transparent 60%,
+    rgba(0, 240, 255, 0.06) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Edge glow line */
+.ov-panel::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20%;
+  right: 20%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.4), transparent);
+  pointer-events: none;
+}
+
+/* ─── Header ─── */
+.ov-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 6px;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.ov-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ov-brand-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(0, 240, 255, 0.04));
+  color: #00f0ff;
+  box-shadow:
+    0 0 18px rgba(0, 240, 255, 0.15),
+    inset 0 0 8px rgba(0, 240, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.ov-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ov-brand-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  background: linear-gradient(135deg, #00f0ff, #3b82f6, #8b5cf6);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.ov-status-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ov-status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #66748a;
+  transition: all 0.4s ease;
+}
+
+.ov-status-dot.active {
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981, 0 0 20px rgba(16, 185, 129, 0.3);
+  animation: ov-pulse 2s ease-in-out infinite;
+}
+
+.ov-status-dot.idle {
+  background: #f59e0b;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.3);
+}
+
+.ov-status-text {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: #66748a;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* ─── Header Controls ─── */
+.ov-header-right {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.ov-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.03);
+  color: #66748a;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.ov-ctrl-btn:hover {
+  border-color: rgba(0, 240, 255, 0.25);
+  background: rgba(0, 240, 255, 0.08);
+  color: #00f0ff;
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.1);
+}
+
+.ov-ctrl-btn.active {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.1);
+  color: #10b981;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.16);
+}
+
+.ov-ctrl-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.ov-ctrl-btn.danger:hover {
+  border-color: rgba(239, 68, 68, 0.3);
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.1);
+}
+
+/* ─── Drag Indicator ─── */
+.ov-drag-indicator {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0 6px;
+  color: rgba(255, 255, 255, 0.12);
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+/* ─── Body ─── */
+.ov-body {
+  padding: 0 12px;
+  overflow: hidden;
+}
+
+/* ─── Pair Detection Section ─── */
+.ov-pair-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.ov-pair-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ov-pair-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: 1px;
+  text-shadow: 0 0 20px rgba(0, 240, 255, 0.2);
+}
+
+.ov-pair-trend {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+/* ─── Risk Badge ─── */
+.ov-risk-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* ─── Signal Banner ─── */
+.ov-signal-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid;
+  margin-bottom: 10px;
+  position: relative;
+  overflow: hidden;
+}
+
+.ov-signal-banner::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, currentColor, transparent);
+  opacity: 0.3;
+}
+
+.ov-signal-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ov-signal-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ov-signal-label {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  color: #66748a;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.ov-signal-value {
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  line-height: 1.1;
+  font-family: 'Inter', sans-serif;
+}
+
+.ov-signal-confidence {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.ov-conf-number {
+  font-size: 28px;
+  font-weight: 900;
+  font-family: 'JetBrains Mono', monospace;
+  line-height: 1;
+}
+
+.ov-conf-label {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #66748a;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* ─── Semi-Circular Gauges ─── */
+.ov-gauges-row {
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  padding: 4px 0 8px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.ov-gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.ov-gauge svg {
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.3));
+}
+
+.ov-gauge-label {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  text-align: center;
+  margin-top: -2px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* ─── Trade Duration + Bet Analysis ─── */
+.ov-metrics-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.ov-metric-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 0.3s;
+}
+
+.ov-metric-card:hover {
+  border-color: rgba(0, 240, 255, 0.15);
+}
+
+.ov-metric-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 240, 255, 0.15);
+  color: #00f0ff;
+  flex-shrink: 0;
+}
+
+.ov-metric-icon.wallet {
+  background: rgba(139, 92, 246, 0.08);
+  border-color: rgba(139, 92, 246, 0.15);
+  color: #8b5cf6;
+}
+
+.ov-metric-label {
+  display: block;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #66748a;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.ov-metric-value {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  color: #f4f7fb;
+  margin-top: 1px;
+}
+
+.ov-metric-sub {
+  display: block;
+  font-size: 9px;
+  color: #66748a;
+  font-family: 'JetBrains Mono', monospace;
+  margin-top: 1px;
+}
+
+/* ─── Technical Grid ─── */
+.ov-tech-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.ov-tech-metric {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.ov-tech-metric-header {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 3px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: #66748a;
+  text-transform: uppercase;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.ov-tech-metric-value {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f4f7fb;
+  font-family: 'JetBrains Mono', monospace;
+  line-height: 1.2;
+  margin: 0;
+}
+
+/* ─── Pattern Detection ─── */
+.ov-patterns-section {
+  margin-bottom: 8px;
+}
+
+.ov-section-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #66748a;
+  margin-bottom: 5px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.ov-section-label svg {
+  color: #00f0ff;
+}
+
+.ov-patterns-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.ov-pattern-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 700;
+  color: #00f0ff;
+  background: rgba(0, 240, 255, 0.06);
+  border: 1px solid rgba(0, 240, 255, 0.15);
+  letter-spacing: 0.3px;
+  transition: all 0.2s ease;
+}
+
+.ov-pattern-chip:hover {
+  background: rgba(0, 240, 255, 0.12);
+  border-color: rgba(0, 240, 255, 0.3);
+  box-shadow: 0 0 10px rgba(0, 240, 255, 0.1);
+}
+
+/* ─── AI Reasoning ─── */
+.ov-reasoning-section {
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.015);
+  margin-bottom: 8px;
+}
+
+.ov-reasoning-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ov-reason-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #a6b3c6;
+}
+
+.ov-reason-icon {
+  color: #00f0ff;
+  margin-top: 2px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 4px rgba(0, 240, 255, 0.3));
+}
+
+.ov-reason-empty {
+  font-size: 10px;
+  color: #66748a;
+  font-style: italic;
+}
+
+/* ─── Scan Info ─── */
+.ov-scan-info {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 0;
+  font-size: 8.5px;
+  font-weight: 600;
+  color: #66748a;
+  font-family: 'JetBrains Mono', monospace;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+
+.ov-scan-info svg {
+  color: #00f0ff;
+  animation: ov-spin 3s linear infinite;
+}
+
+/* ─── Action Button ─── */
+.ov-action-section {
+  padding: 6px 12px 12px;
+}
+
+.ov-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(0, 240, 255, 0.04));
+  color: #00f0ff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.ov-action-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.08), transparent);
+  transform: translateX(-100%);
+  transition: transform 0.6s ease;
+}
+
+.ov-action-btn:hover::before {
+  transform: translateX(100%);
+}
+
+.ov-action-btn:hover {
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(0, 240, 255, 0.08));
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.15), 0 4px 16px rgba(0, 0, 0, 0.3);
+  border-color: rgba(0, 240, 255, 0.4);
+}
+
+.ov-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ov-action-btn.active {
+  border-color: rgba(239, 68, 68, 0.3);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), rgba(239, 68, 68, 0.04));
+  color: #ef4444;
+}
+
+.ov-action-btn.active:hover {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(239, 68, 68, 0.08));
+  box-shadow: 0 0 24px rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.ov-action-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ov-action-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 8px #ef4444;
+  animation: ov-pulse 1.5s ease-in-out infinite;
+}
+
+/* ─── Scanning Pulse Animation ─── */
+.ov-scan-pulse {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.ov-scan-ring {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  animation: ov-ring-expand 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ov-scan-ring.delay-1 {
+  animation-delay: 0.8s;
+}
+
+.ov-scan-ring.delay-2 {
+  animation-delay: 1.6s;
+}
+
+.ov-scan-icon {
+  color: #00f0ff;
+  animation: ov-spin 4s linear infinite;
+  opacity: 0.5;
+  position: absolute;
+}
+
+/* ─── Animations ─── */
+@keyframes ov-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@keyframes ov-ring-expand {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+@keyframes ov-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ov-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* ─── Scrollbar ─── */
+.ov-body::-webkit-scrollbar {
+  width: 3px;
+}
+
+.ov-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.ov-body::-webkit-scrollbar-thumb {
+  background: rgba(0, 240, 255, 0.15);
+  border-radius: 4px;
+}
+
+/* ─── Responsive ─── */
+@media (max-height: 600px) {
+  .ov-gauges-row {
+    padding: 2px 0 4px;
+  }
+  .ov-signal-banner {
+    padding: 8px 10px;
+  }
+}
+
+/* ─── Idle Scanner Visual ─── */
+.ov-idle-scanner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 0;
+  margin-bottom: 8px;
+}
+
+.ov-idle-grid {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 36px;
+}
+
+.ov-idle-bar {
+  width: 6px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #00f0ff, rgba(0, 240, 255, 0.15));
+  animation: ov-bar-dance 1.2s ease-in-out infinite alternate;
+  opacity: 0.6;
+}
+
+.ov-idle-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #66748a;
+  letter-spacing: 0.5px;
+}
+
+.ov-idle-radar {
+  color: #00f0ff;
+  animation: ov-spin 3s linear infinite;
+  filter: drop-shadow(0 0 6px rgba(0, 240, 255, 0.4));
+}
+
+@keyframes ov-bar-dance {
+  0% {
+    transform: scaleY(0.3);
+    opacity: 0.3;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 0.8;
+  }
+}
+
+/* ─── Demo Badge ─── */
+.ov-demo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.1);
+  border: 1px solid rgba(139, 92, 246, 0.25);
+  font-family: 'JetBrains Mono', monospace;
+  margin-left: 6px;
+}

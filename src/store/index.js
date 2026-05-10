@@ -36,6 +36,12 @@ const signalSeed = {
   candlePatterns: [],
   momentumStrength: null,
   aiExplanation: '',
+  buyScore: null,
+  sellScore: null,
+  symbol: null,
+  detectedSymbol: null,
+  detectedAmount: null,
+  detectedTimeframe: null,
   source: 'initializing',
   updatedAt: null,
 }

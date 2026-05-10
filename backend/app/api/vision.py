@@ -7,28 +7,38 @@ from typing import Dict, Optional
 
 from app.services.vision_engine import vision_engine
 from app.core.realtime_bus import realtime_bus
+from app.core.websocket import ws_manager
 
 router = APIRouter(prefix="/vision", tags=["Chart Vision"])
 
 
 async def _publish_vision_frame(payload: Dict):
-    await realtime_bus.publish("vision", payload)
-    await realtime_bus.publish("signals", {
+    published = await realtime_bus.publish("vision", payload)
+    if not published:
+        await ws_manager.broadcast(payload, "vision")
+
+    vision_data = payload.get("vision", {})
+    detected_sym = vision_data.get("detected_symbol") or vision_data.get("active_symbol")
+    symbol = detected_sym or payload.get("symbol", "RELIANCE.NS")
+    signal_payload = {
         "type": "signal_update",
         "source": "vision_stream",
-        "symbol": payload.get("symbol", "RELIANCE.NS"),
+        "symbol": symbol,
         "timeframe": payload.get("timeframe", "1m"),
         "timestamp": payload.get("timestamp"),
         "signal_payload": payload.get("signal_payload", {}),
         "signal": payload.get("signal", {}),
         "indicators": payload.get("indicators", {}),
-        "vision": payload.get("vision", {}),
+        "vision": vision_data,
         "quality": {
             "quality_score": payload.get("signal_payload", {}).get("confidence", 0),
-            "has_vision_evidence": bool(payload.get("vision", {}).get("patterns")),
+            "has_vision_evidence": bool(vision_data.get("patterns")),
             "data_freshness": "live",
         },
-    })
+    }
+    published = await realtime_bus.publish("signals", signal_payload)
+    if not published:
+        await ws_manager.broadcast(signal_payload, "signals")
 
 
 vision_engine.set_stream_publisher(_publish_vision_frame)

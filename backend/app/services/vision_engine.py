@@ -40,6 +40,16 @@ try:
 except Exception:  # pragma: no cover - optional runtime dependency
     YOLO = None
 
+try:
+    import pytesseract
+except Exception:  # pragma: no cover - optional OCR dependency
+    pytesseract = None
+
+try:
+    import re as _re
+except Exception:
+    _re = None
+
 
 class ChartVisionEngine:
     def __init__(self):
@@ -125,8 +135,19 @@ class ChartVisionEngine:
         if frame is None:
             raise RuntimeError(self.last_error or "Screen capture failed")
         vision = self._extract_vision_features(frame)
+
+        # Attempt OCR-based chart context detection
+        screen_text = self._detect_text_fields(frame)
+        detected_symbol = screen_text.get("symbol")
+        active_symbol = detected_symbol or self.symbol
+        vision["detected_symbol"] = detected_symbol
+        vision["active_symbol"] = active_symbol
+        vision["timeframe"] = screen_text.get("timeframe") or self.timeframe
+        vision["detected_amount"] = screen_text.get("amount")
+        vision["ocr_text_sample"] = screen_text.get("sample")
+
         fused = await signal_fusion_service.generate_unified_signal(
-            self.symbol,
+            active_symbol,
             timeframe=self.timeframe,
             vision_features=vision,
             source="vision_stream",
@@ -140,7 +161,7 @@ class ChartVisionEngine:
             "type": "vision_signal",
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "source": "screen",
-            "symbol": self.symbol,
+            "symbol": active_symbol,
             "timeframe": self.timeframe,
             "signal_payload": signal,
             "signal": signal,
@@ -229,6 +250,7 @@ class ChartVisionEngine:
         gray = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY)
         edges = cv2.Canny(gray, 60, 150)
         edge_density = float(np.mean(edges > 0))
+        chart_area = self._detect_chart_area(edges, width, height)
 
         hsv = cv2.cvtColor(resized, cv2.COLOR_BGR2HSV)
         green_mask = cv2.inRange(hsv, (35, 40, 40), (95, 255, 255))
@@ -243,14 +265,15 @@ class ChartVisionEngine:
         atr = max(1.2, 2.8 + edge_density * 18)
 
         yolo_detections = self._run_yolo(frame)
-        if not yolo_detections:
-            raise RuntimeError("YOLO produced no detections; cannot generate vision evidence")
         patterns = list(dict.fromkeys(yolo_detections + patterns))
 
         return {
             "summary": f"Detected chart-like structure with edge density {edge_density:.3f}",
-            "chart_detected": edge_density > 0.015,
+            "chart_detected": edge_density > 0.015 or bool(yolo_detections),
+            "chart_area": chart_area,
             "patterns": patterns,
+            "yolo_detections": yolo_detections,
+            "yolo_active": bool(yolo_detections),
             "support_levels": [round(last_price - atr * 1.4, 2), round(last_price - atr * 2.2, 2)],
             "resistance_levels": [round(last_price + atr * 1.8, 2), round(last_price + atr * 3.0, 2)],
             "trendlines": [
@@ -325,6 +348,95 @@ class ChartVisionEngine:
         if edge_density > 0.05:
             return ["Doji Compression", "Breakout Zone"]
         return ["Chart Structure"]
+
+    def _detect_text_fields(self, frame) -> Dict[str, Optional[str]]:
+        """Attempt OCR around common chart header/order-panel regions."""
+        if pytesseract is None or cv2 is None or np is None:
+            return {"symbol": None, "timeframe": None, "amount": None, "sample": None}
+        try:
+            h, w = frame.shape[:2]
+            regions = [
+                frame[0 : max(90, int(h * 0.18)), :],
+                frame[:, max(0, int(w * 0.68)) : w],
+                frame[max(0, int(h * 0.72)) : h, :],
+            ]
+            text_parts = []
+            for region in regions:
+                gray = cv2.cvtColor(region, cv2.COLOR_BGR2GRAY)
+                gray = cv2.resize(gray, None, fx=1.6, fy=1.6, interpolation=cv2.INTER_CUBIC)
+                gray = cv2.equalizeHist(gray)
+                _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+                text_parts.append(pytesseract.image_to_string(thresh, config="--psm 6 --oem 3"))
+            text = "\n".join(text_parts)
+            return {
+                "symbol": self._extract_pair_from_text(text),
+                "timeframe": self._extract_timeframe_from_text(text),
+                "amount": self._extract_amount_from_text(text),
+                "sample": " ".join(text.split())[:240],
+            }
+        except Exception:
+            return {"symbol": None, "timeframe": None, "amount": None, "sample": None}
+
+    @staticmethod
+    def _detect_chart_area(edges, original_width: int, original_height: int) -> Dict:
+        contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        best = None
+        best_area = 0
+        resized_height, resized_width = edges.shape[:2]
+        for contour in contours:
+            x, y, w, h = cv2.boundingRect(contour)
+            area = w * h
+            if area > best_area and w > resized_width * 0.25 and h > resized_height * 0.2:
+                best = (x, y, w, h)
+                best_area = area
+        if not best:
+            return {"x": 0, "y": 0, "width": original_width, "height": original_height, "confidence": 0.35}
+        x, y, w, h = best
+        scale_x = original_width / resized_width
+        scale_y = original_height / resized_height
+        return {
+            "x": int(x * scale_x),
+            "y": int(y * scale_y),
+            "width": int(w * scale_x),
+            "height": int(h * scale_y),
+            "confidence": round(min(0.95, 0.45 + best_area / max(1, edges.size)), 2),
+        }
+
+    @staticmethod
+    def _extract_pair_from_text(text: str) -> Optional[str]:
+        """Try to find a known trading pair pattern in OCR text."""
+        if _re is None or not text:
+            return None
+        text = text.upper().strip()
+        # Crypto pairs: BTCUSDT, ETH/USDT, BTC/USD, etc.
+        crypto_match = _re.search(r'\b(BTC|ETH|BNB|XRP|SOL|ADA|DOGE|AVAX|DOT|MATIC|LINK|UNI|SHIB)\s*[/\\]?\s*(USDT|USD|BUSD|USDC|INR|EUR|GBP)\b', text)
+        if crypto_match:
+            return f"{crypto_match.group(1)}/{crypto_match.group(2)}"
+        # Forex pairs: EUR/USD, GBP/JPY, etc.
+        forex_match = _re.search(r'\b(EUR|USD|GBP|JPY|AUD|NZD|CAD|CHF)\s*[/\\]\s*(EUR|USD|GBP|JPY|AUD|NZD|CAD|CHF)\b', text)
+        if forex_match:
+            return f"{forex_match.group(1)}/{forex_match.group(2)}"
+        # Indian stocks: RELIANCE, TCS, INFY, etc.
+        stock_match = _re.search(r'\b(RELIANCE|TCS|INFY|HDFCBANK|ICICIBANK|WIPRO|SBIN|BHARTIARTL|NIFTY|BANKNIFTY|TATAMOTORS|ITC|HINDUNILVR|BAJFINANCE)\b', text)
+        if stock_match:
+            return f"{stock_match.group(1)}.NS"
+        return None
+
+    @staticmethod
+    def _extract_timeframe_from_text(text: str) -> Optional[str]:
+        if _re is None or not text:
+            return None
+        match = _re.search(r'\b(30S|1M|2M|3M|5M|15M|30M|1H|4H|1D|1W|1MO)\b', text.upper())
+        return match.group(1).lower() if match else None
+
+    @staticmethod
+    def _extract_amount_from_text(text: str) -> Optional[str]:
+        if _re is None or not text:
+            return None
+        match = _re.search(r'(₹|\$|€|£|RS\.?)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)', text.upper())
+        if not match:
+            return None
+        return f"{match.group(1)}{match.group(2)}"
 
 
 vision_engine = ChartVisionEngine()

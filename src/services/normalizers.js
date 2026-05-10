@@ -32,6 +32,7 @@ export function normalizeIndicators(indicators = {}) {
 export function normalizeSignalPayload(payload = {}) {
   const source = payload.analysis || payload.signal_payload || payload.signal || payload
   const rawSignal = typeof source === 'string' ? { signal: source } : source || {}
+  const vision = payload.vision || {}
 
   return {
     signal: rawSignal.signal || null,
@@ -46,9 +47,16 @@ export function normalizeSignalPayload(payload = {}) {
     support: Array.isArray(rawSignal.support) ? rawSignal.support : rawSignal.support_levels || [],
     resistance: Array.isArray(rawSignal.resistance) ? rawSignal.resistance : rawSignal.resistance_levels || [],
     breakoutAlert: rawSignal.breakoutAlert || rawSignal.breakout_alert || null,
-    candlePatterns: rawSignal.candlePatterns || rawSignal.candle_patterns || rawSignal.patterns || [],
+    candlePatterns: rawSignal.candlePatterns || rawSignal.candle_patterns || rawSignal.patterns || vision.patterns || [],
     momentumStrength: numberOr(rawSignal.momentumStrength ?? rawSignal.momentum_strength),
     aiExplanation: rawSignal.aiExplanation || rawSignal.ai_explanation || '',
+    // Enhanced vision fields for Ghost Vision overlay
+    buyScore: numberOr(rawSignal.buy_score ?? rawSignal.buyScore),
+    sellScore: numberOr(rawSignal.sell_score ?? rawSignal.sellScore),
+    symbol: payload.symbol || rawSignal.symbol || vision.active_symbol || vision.detected_symbol || null,
+    detectedSymbol: vision.detected_symbol || vision.active_symbol || null,
+    detectedAmount: vision.detected_amount || null,
+    detectedTimeframe: vision.timeframe || payload.timeframe || null,
     source: payload.source || rawSignal.source || 'stream',
     updatedAt: payload.timestamp || rawSignal.updatedAt || rawSignal.updated_at || new Date().toISOString(),
   }

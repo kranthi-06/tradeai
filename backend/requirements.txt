@@ -20,3 +20,9 @@ vectorbt==0.26.2
 backtrader==1.9.78.123
 prometheus-fastapi-instrumentator==7.0.0
 sentry-sdk[fastapi]==2.18.0
+# Vision / Ghost Vision AI overlay dependencies
+mss>=9.0.0
+pytesseract>=0.3.10
+Pillow>=10.0.0
+ultralytics>=8.0.0
+opencv-python-headless>=4.8.0

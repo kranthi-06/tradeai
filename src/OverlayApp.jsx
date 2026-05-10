@@ -1,18 +1,28 @@
-import { useEffect, useMemo, useState } from 'react'
-import { motion } from 'framer-motion'
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
 import {
   AlertTriangle,
   Brain,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Eye,
+  EyeOff,
   Gauge,
   GripHorizontal,
+  Layers,
   Minus,
+  Pause,
   Pin,
   Play,
+  Radar,
   Shield,
   Square,
   Target,
+  Timer,
   TrendingDown,
   TrendingUp,
+  Wallet,
   X,
   Zap,
 } from 'lucide-react'
@@ -21,12 +31,36 @@ import { apiRequest } from './services/api'
 import { useSignalStore } from './store'
 import { isNumber } from './components/LiveDataStates'
 
-function SignalIcon({ signal }) {
-  if (signal === 'BUY') return <TrendingUp size={28} />
-  if (signal === 'SELL') return <TrendingDown size={28} />
-  return <Minus size={28} />
+/* ─────────── Demo Signal for Preview ─────────── */
+const DEMO_SIGNAL = {
+  signal: 'BUY',
+  confidence: 82,
+  trend: 'BULLISH',
+  trendStrength: 74,
+  reasons: [
+    'Bullish Engulfing detected by chart vision',
+    'MACD histogram is positive, confirming bullish momentum',
+    'RSI at 42.3 indicates oversold recovery zone',
+    'Trend direction is UP with strong volume confirmation',
+  ],
+  riskLevel: 'MODERATE',
+  stopLoss: 2438.50,
+  takeProfit: 2612.80,
+  entryPrice: 2528.15,
+  support: [2438.50, 2395.20],
+  resistance: [2612.80, 2680.00],
+  breakoutAlert: 'Bullish breakout pressure',
+  candlePatterns: ['Bullish Engulfing', 'Higher Low', 'Breakout Zone', 'RSI Recovery'],
+  momentumStrength: 68,
+  buyScore: 78,
+  sellScore: 22,
+  symbol: 'BTCUSDT',
+  detectedSymbol: 'BTCUSDT',
+  source: 'demo',
+  updatedAt: new Date().toISOString(),
 }
 
+/* ─────────── Helpers ─────────── */
 function signalColor(signal) {
   if (signal === 'BUY') return '#10b981'
   if (signal === 'SELL') return '#ef4444'
@@ -34,12 +68,183 @@ function signalColor(signal) {
   return '#00f0ff'
 }
 
+function riskColor(risk) {
+  const r = String(risk).toUpperCase()
+  if (r === 'LOW') return '#10b981'
+  if (r === 'MODERATE' || r === 'MEDIUM') return '#f59e0b'
+  if (r === 'HIGH') return '#ef4444'
+  return '#66748a'
+}
+
+function riskLabel(risk) {
+  const r = String(risk || '').toUpperCase()
+  if (r === 'LOW') return 'LOW'
+  if (r === 'MODERATE' || r === 'MEDIUM') return 'MEDIUM'
+  if (r === 'HIGH') return 'HIGH'
+  return '-'
+}
+
+function estimateTradeDuration(signal) {
+  const confidence = signal.confidence || 50
+  const momentum = signal.momentumStrength || 50
+  const trend = String(signal.trendStrength || 50)
+  const trendNum = parseFloat(trend) || 50
+
+  if (confidence >= 85 && momentum >= 70) return { label: '30 Seconds', seconds: 30 }
+  if (confidence >= 78 && trendNum >= 65) return { label: '1 Minute', seconds: 60 }
+  if (confidence >= 65 && momentum >= 55) return { label: '2 Minutes', seconds: 120 }
+  if (confidence >= 55) return { label: '5 Minutes', seconds: 300 }
+  if (confidence >= 45) return { label: '15 Minutes', seconds: 900 }
+  return { label: '30 Minutes', seconds: 1800 }
+}
+
+function estimateSafeAmount(confidence, riskLevel) {
+  const r = String(riskLevel).toUpperCase()
+  if (r === 'LOW' && confidence >= 80) return { percent: '3-5%', range: 'Rs 150 - Rs 250' }
+  if (r === 'LOW') return { percent: '2-4%', range: 'Rs 100 - Rs 200' }
+  if (r === 'MODERATE' || r === 'MEDIUM') return { percent: '1-2%', range: 'Rs 50 - Rs 100' }
+  if (r === 'HIGH') return { percent: '0.5-1%', range: 'Rs 25 - Rs 50' }
+  return { percent: '1-2%', range: 'Rs 50 - Rs 100' }
+}
+
+function signalStrength(signal) {
+  const c = signal.confidence || 0
+  if (c >= 85) return 'STRONG'
+  if (c >= 70) return 'MODERATE'
+  if (c >= 55) return 'WEAK'
+  return 'NEUTRAL'
+}
+
+/* ─────────── SemiCircular Gauge ─────────── */
+function SemiGauge({ value = 0, label, color = '#00f0ff', size = 80 }) {
+  const clampedValue = Math.max(0, Math.min(100, value))
+  const radius = (size - 10) / 2
+  const circumference = Math.PI * radius
+  const offset = circumference - (clampedValue / 100) * circumference
+  const cx = size / 2
+  const cy = size / 2 + 4
+
+  return (
+    <div className="ov-gauge">
+      <svg width={size} height={size / 2 + 12} viewBox={`0 0 ${size} ${size / 2 + 12}`}>
+        {/* Background arc */}
+        <path
+          d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`}
+          fill="none"
+          stroke="rgba(255,255,255,0.06)"
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+        {/* Glow filter */}
+        <defs>
+          <filter id={`glow-${label}`} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="3" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        {/* Active arc */}
+        <path
+          d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`}
+          fill="none"
+          stroke={color}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          filter={`url(#glow-${label})`}
+          style={{ transition: 'stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1)' }}
+        />
+        {/* Center value */}
+        <text
+          x={cx}
+          y={cy - 6}
+          textAnchor="middle"
+          fill={color}
+          fontSize="15"
+          fontWeight="800"
+          fontFamily="'JetBrains Mono', monospace"
+          style={{ filter: `drop-shadow(0 0 6px ${color}55)` }}
+        >
+          {Math.round(clampedValue)}%
+        </text>
+      </svg>
+      <p className="ov-gauge-label" style={{ color }}>{label}</p>
+    </div>
+  )
+}
+
+/* ─────────── Scanning Animation ─────────── */
+function ScanPulse({ active }) {
+  if (!active) return null
+  return (
+    <div className="ov-scan-pulse">
+      <span className="ov-scan-ring" />
+      <span className="ov-scan-ring delay-1" />
+      <span className="ov-scan-ring delay-2" />
+      <Radar size={12} className="ov-scan-icon" />
+    </div>
+  )
+}
+
+/* ─────────── Pattern Chip ─────────── */
+function PatternChip({ name }) {
+  return (
+    <span className="ov-pattern-chip">
+      <Layers size={9} />
+      {name}
+    </span>
+  )
+}
+
+/* ─────────── Risk Badge ─────────── */
+function RiskBadge({ risk }) {
+  const color = riskColor(risk)
+  const label = riskLabel(risk)
+  return (
+    <span className="ov-risk-badge" style={{ color, borderColor: `${color}44`, background: `${color}15` }}>
+      <Shield size={9} />
+      {label} RISK
+    </span>
+  )
+}
+
+/* ─────────── Idle Scanner Visual ─────────── */
+function IdleScanner() {
+  return (
+    <div className="ov-idle-scanner">
+      <div className="ov-idle-grid">
+        {Array.from({ length: 12 }).map((_, i) => (
+          <div key={i} className="ov-idle-bar" style={{ animationDelay: `${i * 0.12}s`, height: `${18 + Math.sin(i * 0.8) * 14}px` }} />
+        ))}
+      </div>
+      <div className="ov-idle-text">
+        <Radar size={14} className="ov-idle-radar" />
+        <span>Scanning for active charts...</span>
+      </div>
+    </div>
+  )
+}
+
+/* ─────────── Main Overlay App ─────────── */
 export default function OverlayApp() {
   const [isReading, setIsReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('READY')
-  const currentSignal = useSignalStore((state) => state.currentSignal)
+  const [compact, setCompact] = useState(false)
+  const [scanCount, setScanCount] = useState(0)
+  const [useDemo, setUseDemo] = useState(false)
+  const scanInterval = useRef(null)
+
+  const realSignal = useSignalStore((state) => state.currentSignal)
+  const indicators = useSignalStore((state) => state.indicators)
   const streamStatus = useSignalStore((state) => state.streamStatus)
+
+  // Use demo data when backend is offline and no real signal exists
+  const hasRealSignal = Boolean(realSignal.signal) || isNumber(realSignal.confidence)
+  const currentSignal = (!hasRealSignal && useDemo) ? DEMO_SIGNAL : realSignal
   const color = signalColor(currentSignal.signal)
 
   useLiveSignalStream('vision', isReading)
@@ -51,7 +256,6 @@ export default function OverlayApp() {
 
   useEffect(() => {
     let disposed = false
-
     apiRequest('/api/v1/vision/status')
       .then((status) => {
         if (disposed) return
@@ -59,12 +263,15 @@ export default function OverlayApp() {
         setMessage(status.active ? 'LIVE' : 'READY')
       })
       .catch(() => {
-        if (!disposed) setMessage('OFFLINE')
+        if (!disposed) {
+          setMessage('OFFLINE')
+        }
       })
 
     const unsubscribe = window.neuroTrade?.onLiveReadingState?.((payload) => {
       setIsReading(Boolean(payload?.isReading))
       setMessage(payload?.isReading ? 'LIVE' : 'PAUSED')
+      if (payload?.isReading) setUseDemo(false)
     })
 
     return () => {
@@ -73,11 +280,63 @@ export default function OverlayApp() {
     }
   }, [])
 
-  const levels = useMemo(() => {
-    const support = currentSignal.support?.[0] || currentSignal.stopLoss
-    const resistance = currentSignal.resistance?.[0] || currentSignal.takeProfit
-    return { support, resistance }
+  // Scan counter
+  useEffect(() => {
+    if (isReading || useDemo) {
+      scanInterval.current = setInterval(() => setScanCount((c) => c + 1), 1200)
+    } else {
+      clearInterval(scanInterval.current)
+    }
+    return () => clearInterval(scanInterval.current)
+  }, [isReading, useDemo])
+
+  const hasSignal = Boolean(currentSignal.signal) || isNumber(currentSignal.confidence)
+
+  const tradeDuration = useMemo(() => estimateTradeDuration(currentSignal), [currentSignal])
+  const betAnalysis = useMemo(
+    () => estimateSafeAmount(currentSignal.confidence || 0, currentSignal.riskLevel),
+    [currentSignal.confidence, currentSignal.riskLevel]
+  )
+  const strength = useMemo(() => signalStrength(currentSignal), [currentSignal])
+
+  const buyConf = useMemo(() => {
+    if (!hasSignal) return 0
+    const bs = currentSignal.buyScore
+    if (isNumber(bs)) return bs
+    const raw = currentSignal.signal === 'BUY' ? (currentSignal.confidence || 50) : (100 - (currentSignal.confidence || 50))
+    return Math.max(0, Math.min(100, raw))
+  }, [currentSignal, hasSignal])
+
+  const sellPressure = useMemo(() => {
+    if (!hasSignal) return 0
+    const ss = currentSignal.sellScore
+    if (isNumber(ss)) return ss
+    const raw = currentSignal.signal === 'SELL' ? (currentSignal.confidence || 50) : (100 - (currentSignal.confidence || 50))
+    return Math.max(0, Math.min(100, raw))
+  }, [currentSignal, hasSignal])
+
+  const holdStrength = useMemo(() => {
+    if (!hasSignal) return 0
+    if (currentSignal.signal === 'HOLD') return currentSignal.confidence || 55
+    return Math.max(0, 100 - (currentSignal.confidence || 50))
+  }, [currentSignal, hasSignal])
+
+  const detectedPair = useMemo(() => {
+    if (currentSignal.detectedSymbol) return currentSignal.detectedSymbol
+    if (currentSignal.symbol) return currentSignal.symbol
+    return 'RELIANCE.NS'
   }, [currentSignal])
+
+  const trendLabel = useMemo(() => {
+    const t = currentSignal.trend
+    if (t === 'BULLISH') return 'Bullish Momentum Detected'
+    if (t === 'BEARISH') return 'Bearish Reversal Detected'
+    return 'Analyzing Market Structure...'
+  }, [currentSignal.trend])
+
+  const patterns = useMemo(() => {
+    return (currentSignal.candlePatterns || []).slice(0, 4)
+  }, [currentSignal.candlePatterns])
 
   async function startReading() {
     setBusy(true)
@@ -86,13 +345,17 @@ export default function OverlayApp() {
       if (window.neuroTrade?.startLiveReading) {
         await window.neuroTrade.startLiveReading()
       } else {
-        await apiRequest('/api/v1/vision/start', { method: 'POST', body: JSON.stringify({ mode: 'screen' }) })
+        await apiRequest('/api/v1/vision/start', {
+          method: 'POST',
+          body: JSON.stringify({ mode: 'screen' }),
+        })
       }
       setIsReading(true)
       setMessage('LIVE')
+      setScanCount(0)
     } catch {
       setIsReading(false)
-      setMessage('OFFLINE')
+      setMessage('BACKEND OFFLINE')
     } finally {
       setBusy(false)
     }
@@ -107,7 +370,7 @@ export default function OverlayApp() {
         await apiRequest('/api/v1/vision/stop', { method: 'POST' })
       }
     } catch {
-      // The UI can still stop the local stream even if the backend is unavailable.
+      /* UI can still stop */
     } finally {
       setIsReading(false)
       setMessage('PAUSED')
@@ -116,100 +379,285 @@ export default function OverlayApp() {
   }
 
   return (
-    <div className="min-h-screen bg-transparent p-3 text-text-primary">
+    <div className="ov-root">
       <motion.section
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        initial={{ opacity: 0, scale: 0.94, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="overlay-panel overflow-hidden"
+        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+        className="ov-panel"
       >
-        <header className="overlay-drag flex items-center justify-between px-3 py-2">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-neon-cyan/25 bg-neon-cyan/10 text-neon-cyan">
-              <Brain size={16} />
+        {/* ═══ HEADER ═══ */}
+        <header className="ov-header overlay-drag">
+          <div className="ov-header-left">
+            <div className="ov-brand-icon">
+              <Brain size={14} />
+              <ScanPulse active={isReading} />
             </div>
-            <div>
-              <p className="display text-xs font-bold gradient-text">NEUROTRADE AI</p>
-              <div className="flex items-center gap-1.5">
-                <span className={`h-1.5 w-1.5 rounded-full ${isReading ? 'bg-neon-green animate-pulse-glow' : 'bg-neon-orange'}`} />
-                <span className="mono text-[9px] text-text-muted">{message} / {streamStatus.toUpperCase()}</span>
+            <div className="ov-brand-text">
+              <span className="ov-brand-title">
+                GHOST VISION AI
+                {useDemo && <span className="ov-demo-badge">PREVIEW</span>}
+              </span>
+              <div className="ov-status-row">
+                <span className={`ov-status-dot ${isReading ? 'active' : 'idle'}`} />
+                <span className="ov-status-text">
+                  {isReading ? 'AI VISION ACTIVE' : message} / {streamStatus.toUpperCase()}
+                </span>
               </div>
             </div>
           </div>
-          <div className="overlay-no-drag flex items-center gap-1">
-            <button className="overlay-icon" title="Always on top" onClick={() => window.neuroTrade?.toggleAlwaysOnTop?.()}>
-              <Pin size={13} />
+          <div className="ov-header-right overlay-no-drag">
+            <button
+              className={`ov-ctrl-btn ${isReading ? 'active' : ''}`}
+              title="Start AI Vision"
+              disabled={busy || isReading}
+              onClick={startReading}
+            >
+              <Play size={12} />
             </button>
-            <button className="overlay-icon" title="Minimize" onClick={() => window.neuroTrade?.minimize?.()}>
-              <Minus size={13} />
+            <button
+              className="ov-ctrl-btn"
+              title="Pause AI Vision"
+              disabled={busy || !isReading}
+              onClick={stopReading}
+            >
+              <Pause size={12} />
             </button>
-            <button className="overlay-icon danger" title="Close" onClick={() => window.neuroTrade?.close?.()}>
-              <X size={13} />
+            <button
+              className="ov-ctrl-btn"
+              title={compact ? 'Expand' : 'Compact'}
+              onClick={() => setCompact(!compact)}
+            >
+              {compact ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
+            </button>
+            <button
+              className="ov-ctrl-btn"
+              title="Always on top"
+              onClick={() => window.neuroTrade?.toggleAlwaysOnTop?.()}
+            >
+              <Pin size={12} />
+            </button>
+            <button
+              className="ov-ctrl-btn"
+              title="Minimize"
+              onClick={() => window.neuroTrade?.minimize?.()}
+            >
+              <Minus size={12} />
+            </button>
+            <button
+              className="ov-ctrl-btn danger"
+              title="Close"
+              onClick={() => window.neuroTrade?.close?.()}
+            >
+              <X size={12} />
             </button>
           </div>
         </header>
 
-        <div className="px-3 pb-3">
-          <div className="mb-3 flex items-center justify-center text-text-muted">
-            <GripHorizontal size={16} />
-          </div>
+        {/* ═══ DRAG INDICATOR ═══ */}
+        <div className="ov-drag-indicator overlay-drag">
+          <GripHorizontal size={14} />
+        </div>
 
-          {currentSignal.signal || isNumber(currentSignal.confidence) ? (
-            <div className="rounded-lg border p-3" style={{ background: `${color}12`, borderColor: `${color}55`, boxShadow: `0 0 28px ${color}22` }}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3" style={{ color }}>
-                  <SignalIcon signal={currentSignal.signal} />
-                  <div>
-                    <p className="display text-2xl font-bold leading-none">{currentSignal.signal || 'LIVE'}</p>
-                    <p className="mono text-[10px] text-text-secondary">
-                      {currentSignal.trend || 'Signal'}{isNumber(currentSignal.trendStrength) ? ` / ${currentSignal.trendStrength}% TREND` : ''}
-                    </p>
-                  </div>
+        {/* ═══ BODY ═══ */}
+        <AnimatePresence mode="wait">
+          {!compact && (
+            <motion.div
+              key="body"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
+              className="ov-body"
+            >
+              {/* ─── DETECTED PAIR ─── */}
+              <div className="ov-pair-section">
+                <div className="ov-pair-info">
+                  <span className="ov-pair-name">{detectedPair.replace('.NS', '').replace('.BO', '')}</span>
+                  <span className="ov-pair-trend" style={{ color }}>
+                    {hasSignal ? trendLabel : 'Waiting for screen data...'}
+                  </span>
                 </div>
-                {isNumber(currentSignal.confidence) && (
-                  <div className="text-right">
-                    <p className="display text-3xl font-bold" style={{ color }}>{currentSignal.confidence}%</p>
-                    <p className="mono text-[9px] text-text-muted">CONFIDENCE</p>
-                  </div>
-                )}
+                {hasSignal && <RiskBadge risk={currentSignal.riskLevel} />}
               </div>
-            </div>
-          ) : (
-            <div className="rounded-lg border border-neon-cyan/20 bg-neon-cyan/10 p-3 text-sm font-semibold text-neon-cyan">
-              Waiting for live overlay signal...
-            </div>
-          )}
 
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            <Metric icon={Gauge} label="Momentum" value={isNumber(currentSignal.momentumStrength) ? `${currentSignal.momentumStrength}%` : '-'} color="#00f0ff" />
-            <Metric icon={AlertTriangle} label="Breakout" value={currentSignal.breakoutAlert || '-'} color="#f59e0b" />
-            <Metric icon={Shield} label="Support" value={levels.support ? `Rs. ${Number(levels.support).toFixed(2)}` : '-'} color="#10b981" />
-            <Metric icon={Target} label="Resistance" value={levels.resistance ? `Rs. ${Number(levels.resistance).toFixed(2)}` : '-'} color="#ec4899" />
-          </div>
+              {/* ─── IDLE SCANNER ─── */}
+              {!hasSignal && <IdleScanner />}
 
-          <div className="mt-3 rounded-lg border border-white/8 bg-white/[0.03] p-2">
-            <p className="mb-2 text-[10px] font-semibold text-text-muted">AI REASONING</p>
-            <div className="space-y-1.5">
-              {(currentSignal.reasons || []).slice(0, 3).map((reason) => (
-                <div key={reason} className="flex items-start gap-2 text-[11px] leading-snug text-text-secondary">
-                  <Zap size={11} className="mt-0.5 shrink-0 text-neon-cyan" />
-                  <span>{reason}</span>
-                </div>
-              ))}
-              {(!currentSignal.reasons || currentSignal.reasons.length === 0) && (
-                <p className="text-[11px] text-text-muted">Live reasoning will appear when the stream publishes a signal frame.</p>
+              {/* ─── AI SIGNAL BANNER ─── */}
+              {hasSignal && (
+                <motion.div
+                  className="ov-signal-banner"
+                  style={{
+                    background: `linear-gradient(135deg, ${color}18, ${color}08)`,
+                    borderColor: `${color}55`,
+                    boxShadow: `0 0 32px ${color}18, inset 0 1px 0 ${color}22`,
+                  }}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                >
+                  <div className="ov-signal-left">
+                    <div className="ov-signal-icon" style={{ color }}>
+                      {currentSignal.signal === 'BUY' ? (
+                        <TrendingUp size={22} />
+                      ) : currentSignal.signal === 'SELL' ? (
+                        <TrendingDown size={22} />
+                      ) : (
+                        <Minus size={22} />
+                      )}
+                    </div>
+                    <div>
+                      <div className="ov-signal-label">AI SIGNAL</div>
+                      <div className="ov-signal-value" style={{ color }}>
+                        {strength} {currentSignal.signal}
+                      </div>
+                    </div>
+                  </div>
+                  {isNumber(currentSignal.confidence) && (
+                    <div className="ov-signal-confidence">
+                      <span className="ov-conf-number" style={{ color }}>
+                        {currentSignal.confidence}%
+                      </span>
+                      <span className="ov-conf-label">CONFIDENCE</span>
+                    </div>
+                  )}
+                </motion.div>
               )}
-            </div>
-          </div>
 
+              {/* ─── SEMI-CIRCULAR GAUGES ─── */}
+              {hasSignal && (
+                <div className="ov-gauges-row">
+                  <SemiGauge value={buyConf} label="BUY" color="#10b981" size={78} />
+                  <SemiGauge value={sellPressure} label="SELL" color="#ef4444" size={78} />
+                  <SemiGauge value={holdStrength} label="HOLD" color="#f59e0b" size={78} />
+                </div>
+              )}
+
+              {/* ─── TRADE TIMING + BET ANALYSIS ─── */}
+              {hasSignal && (
+                <div className="ov-metrics-row">
+                  <div className="ov-metric-card">
+                    <div className="ov-metric-icon">
+                      <Timer size={12} />
+                    </div>
+                    <div>
+                      <span className="ov-metric-label">TRADE DURATION</span>
+                      <span className="ov-metric-value">{tradeDuration.label}</span>
+                      {currentSignal.detectedTimeframe && <span className="ov-metric-sub">TF {currentSignal.detectedTimeframe}</span>}
+                    </div>
+                  </div>
+                  <div className="ov-metric-card">
+                    <div className="ov-metric-icon wallet">
+                      <Wallet size={12} />
+                    </div>
+                    <div>
+                      <span className="ov-metric-label">SAFE ENTRY</span>
+                      <span className="ov-metric-value">{betAnalysis.percent} of wallet</span>
+                      <span className="ov-metric-sub">
+                        {currentSignal.detectedAmount ? `Seen ${currentSignal.detectedAmount} / ` : ''}{betAnalysis.range}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ─── TECHNICAL METRICS ─── */}
+              {hasSignal && (
+                <div className="ov-tech-grid">
+                  <TechMetric
+                    icon={Gauge}
+                    label="Momentum"
+                    value={isNumber(currentSignal.momentumStrength) ? `${currentSignal.momentumStrength}%` : '-'}
+                    color="#00f0ff"
+                  />
+                  <TechMetric
+                    icon={AlertTriangle}
+                    label="Breakout"
+                    value={currentSignal.breakoutAlert?.split(' ').slice(0, 2).join(' ') || '-'}
+                    color="#f59e0b"
+                  />
+                  <TechMetric
+                    icon={Shield}
+                    label="Support"
+                    value={
+                      (currentSignal.support?.[0] || currentSignal.stopLoss)
+                        ? `Rs ${Number(currentSignal.support?.[0] || currentSignal.stopLoss).toFixed(1)}`
+                        : '-'
+                    }
+                    color="#10b981"
+                  />
+                  <TechMetric
+                    icon={Target}
+                    label="Resistance"
+                    value={
+                      (currentSignal.resistance?.[0] || currentSignal.takeProfit)
+                        ? `Rs ${Number(currentSignal.resistance?.[0] || currentSignal.takeProfit).toFixed(1)}`
+                        : '-'
+                    }
+                    color="#ec4899"
+                  />
+                </div>
+              )}
+
+              {/* ─── PATTERN DETECTION ─── */}
+              {patterns.length > 0 && (
+                <div className="ov-patterns-section">
+                  <div className="ov-section-label">
+                    <Eye size={10} />
+                    DETECTED PATTERNS
+                  </div>
+                  <div className="ov-patterns-list">
+                    {patterns.map((p) => (
+                      <PatternChip key={p} name={p} />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ─── AI REASONING ─── */}
+              <div className="ov-reasoning-section">
+                <div className="ov-section-label">
+                  <Zap size={10} />
+                  AI REASONING
+                </div>
+                <div className="ov-reasoning-list">
+                  {(currentSignal.reasons || []).slice(0, 4).map((reason) => (
+                    <div key={reason} className="ov-reason-item">
+                      <Zap size={9} className="ov-reason-icon" />
+                      <span>{reason}</span>
+                    </div>
+                  ))}
+                  {(!currentSignal.reasons || currentSignal.reasons.length === 0) && (
+                    <p className="ov-reason-empty">
+                      Live reasoning appears when the stream publishes a signal frame.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* ─── SCAN COUNTER ─── */}
+              {isReading && (
+                <div className="ov-scan-info">
+                  <Radar size={10} />
+                  <span>{scanCount} frames scanned</span>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ═══ ACTION BUTTON ═══ */}
+        <div className="ov-action-section overlay-no-drag">
           <button
-            className={`overlay-no-drag mt-3 flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition ${
-              isReading ? 'bg-neon-red/15 text-neon-red hover:bg-neon-red/20' : 'bg-neon-cyan text-dark-950 hover:brightness-110'
-            }`}
+            className={`ov-action-btn ${isReading ? 'active' : ''}`}
             disabled={busy}
             onClick={isReading ? stopReading : startReading}
           >
-            {isReading ? <Square size={14} /> : <Play size={14} />}
-            {isReading ? 'STOP LIVE READING' : 'START LIVE READING'}
+            <span className="ov-action-icon">
+              {isReading ? <Pause size={13} /> : <Play size={13} />}
+            </span>
+            {isReading ? 'PAUSE AI VISION' : 'START AI VISION'}
+            {isReading && <span className="ov-action-live-dot" />}
           </button>
         </div>
       </motion.section>
@@ -217,14 +665,15 @@ export default function OverlayApp() {
   )
 }
 
-function Metric({ icon: Icon, label, value, color }) {
+/* ─────────── Tech Metric ─────────── */
+function TechMetric({ icon: Icon, label, value, color }) {
   return (
-    <div className="rounded-lg border border-white/8 bg-white/[0.03] p-2">
-      <div className="mb-1 flex items-center gap-1.5">
-        <Icon size={11} style={{ color }} />
-        <span className="text-[9px] text-text-muted">{label}</span>
+    <div className="ov-tech-metric">
+      <div className="ov-tech-metric-header">
+        <Icon size={10} style={{ color }} />
+        <span>{label}</span>
       </div>
-      <p className="mono min-h-6 text-[11px] font-semibold leading-tight text-text-primary">{value}</p>
+      <p className="ov-tech-metric-value">{value}</p>
     </div>
   )
 }

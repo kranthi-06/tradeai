@@ -7,6 +7,7 @@ import './index.css'
 import './components-new.css'
 import './components-new2.css'
 import './components-workspace.css'
+import './overlay-hud.css'
 
 const isOverlay = window.location.search.includes('overlay=1') || window.location.pathname.includes('overlay')
 const Root = isOverlay ? OverlayApp : App

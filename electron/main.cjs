@@ -56,19 +56,20 @@ function createOverlayWindow() {
   const { width } = primaryDisplay.workAreaSize
 
   overlayWindow = new BrowserWindow({
-    width: 404,
-    height: 560,
-    x: Math.max(24, width - 430),
-    y: 80,
-    minWidth: 340,
-    minHeight: 420,
+    width: 410,
+    height: 720,
+    x: Math.max(24, width - 440),
+    y: 40,
+    minWidth: 360,
+    minHeight: 480,
+    maxWidth: 460,
     frame: false,
     transparent: true,
     resizable: true,
     alwaysOnTop: true,
     skipTaskbar: false,
     hasShadow: false,
-    title: 'NeuroTrade AI Overlay',
+    title: 'Ghost Vision AI - Trading Overlay',
     backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
