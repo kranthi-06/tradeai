@@ -757,12 +757,38 @@ body.overlay-mode #root {
   height: 26px;
 }
 
+.ghost-actions .ghost-open-hud {
+  width: auto;
+  min-width: 92px;
+  gap: 6px;
+  border-color: rgba(34, 211, 238, 0.34);
+  border-radius: 7px;
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.16), rgba(34, 211, 238, 0.06));
+  color: #22d3ee;
+  padding: 0 9px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.1);
+}
+
+.ghost-actions .ghost-open-hud span {
+  white-space: nowrap;
+}
+
 .os-window-traffic button:hover,
 .os-window-snap button:hover,
 .ghost-actions button:hover {
   border-color: rgba(34, 211, 238, 0.28);
   background: rgba(34, 211, 238, 0.08);
   color: #22d3ee;
+}
+
+.ghost-actions .ghost-open-hud:hover {
+  border-color: rgba(34, 211, 238, 0.55);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.24), rgba(34, 211, 238, 0.1));
+  color: #e0fbff;
 }
 
 .os-window-traffic button.danger:hover {

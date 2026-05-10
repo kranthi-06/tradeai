@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Camera, Eye, ScanLine, SquareActivity } from 'lucide-react'
+import { Camera, Eye, MonitorUp, ScanLine, SquareActivity } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { analyzeVisionSnapshot, fetchVisionStatus, startVisionReading, stopVisionReading } from '../../services/api'
 import { useOSStore } from '../../store'
@@ -40,6 +40,19 @@ export default function GhostVisionAssistant() {
     setBusy(false)
   }
 
+  async function openFloatingHud() {
+    if (window.neuroTrade?.openOverlay) {
+      await window.neuroTrade.openOverlay()
+      return
+    }
+
+    window.open(
+      `${window.location.origin}${window.location.pathname}?overlay=1`,
+      'ghost-vision-hud',
+      'popup=yes,width=410,height=720,resizable=yes,noopener=no'
+    )
+  }
+
   const active = status?.running || status?.active
 
   return (
@@ -58,6 +71,15 @@ export default function GhostVisionAssistant() {
         <span>{snapshot?.signal_payload?.signal || snapshot?.signal?.signal || 'Liquidity sweeps and trend breaks pending scan'}</span>
       </div>
       <div className="ghost-actions">
+        <button
+          className="ghost-open-hud"
+          type="button"
+          onClick={openFloatingHud}
+          title={window.neuroTrade?.openOverlay ? 'Open desktop floating HUD' : 'Open HUD preview popup'}
+        >
+          <MonitorUp size={14} />
+          <span>Open HUD</span>
+        </button>
         <button type="button" onClick={toggleVision} disabled={busy} title={active ? 'Stop live vision' : 'Start live vision'}>
           <Camera size={14} />
         </button>
