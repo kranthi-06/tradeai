@@ -23,7 +23,7 @@ const navItems = [
 
 export default function OSSidebar({ collapsed, setCollapsed }) {
   const [activeId, setActiveId] = useState('signals')
-  const { spawnWindow } = useOSStore()
+  const { spawnWindow, sidebar, setSidebarState, togglePanel } = useOSStore()
 
   const handleNavClick = (id) => {
     setActiveId(id)
@@ -35,13 +35,14 @@ export default function OSSidebar({ collapsed, setCollapsed }) {
       if (id === 'news') type = 'news'
       spawnWindow(type)
     }
+    if (id === 'patterns') togglePanel('patterns')
   }
 
   return (
     <motion.aside 
-      className={`os-sidebar ${collapsed ? 'collapsed' : ''}`}
+      className={`os-sidebar ${collapsed ? 'collapsed' : ''} ${sidebar.floating ? 'is-floating' : ''} ${sidebar.compact ? 'is-compact' : ''}`}
       initial={false}
-      animate={{ width: collapsed ? 64 : 240 }}
+      animate={{ width: collapsed || sidebar.compact ? 64 : 240 }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
     >
       <div className="os-sidebar-header">
@@ -57,6 +58,11 @@ export default function OSSidebar({ collapsed, setCollapsed }) {
         <button className="collapse-btn" onClick={() => setCollapsed(!collapsed)}>
           {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
         </button>
+      </div>
+      <div className="os-sidebar-modes">
+        <button className={`mode-dot ${sidebar.compact ? 'active' : ''}`} onClick={() => setSidebarState({ compact: !sidebar.compact })} title="Compact mode" />
+        <button className={`mode-dot ${sidebar.autoHide ? 'active' : ''}`} onClick={() => setSidebarState({ autoHide: !sidebar.autoHide })} title="Auto-hide mode" />
+        <button className={`mode-dot ${sidebar.floating ? 'active' : ''}`} onClick={() => setSidebarState({ floating: !sidebar.floating })} title="Floating mode" />
       </div>
 
       <div className="os-sidebar-nav">

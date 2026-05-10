@@ -7,6 +7,7 @@ import {
   fetchOpportunities,
   checkHealth,
 } from '../services/api'
+import { THEME_IDS } from '../theme/themes'
 
 const watchlistUniverse = [
   'RELIANCE.NS',
@@ -73,6 +74,14 @@ function normalizeReasons(value) {
   if (Array.isArray(value)) return value.filter(Boolean)
   if (typeof value === 'string' && value.trim()) return [value.trim()]
   return []
+}
+
+function safeParse(json, fallback) {
+  try {
+    return JSON.parse(json)
+  } catch (_error) {
+    return fallback
+  }
 }
 
 function mergeUniqueStocks(groups) {
@@ -455,13 +464,65 @@ function clampWindowPosition(windowPatch) {
   }
 }
 
+const defaultPanels = [
+  { id: 'watchlist-panel', type: 'watchlist', title: 'Watchlist Panel', x: 36, y: 96, width: 360, height: 360, z: 60, minimized: true, dock: 'left' },
+  { id: 'live-news-panel', type: 'news', title: 'Live News Panel', x: 420, y: 96, width: 420, height: 360, z: 61, minimized: true, dock: null },
+  { id: 'ai-assistant-panel', type: 'assistant', title: 'AI Assistant Panel', x: 860, y: 96, width: 380, height: 360, z: 62, minimized: true, dock: 'right' },
+  { id: 'alert-center-panel', type: 'alerts', title: 'Alert Center', x: 36, y: 474, width: 360, height: 280, z: 63, minimized: true, dock: 'left' },
+  { id: 'market-depth-panel', type: 'depth', title: 'Market Depth', x: 420, y: 474, width: 360, height: 280, z: 64, minimized: true, dock: null },
+  { id: 'pattern-panel', type: 'patterns', title: 'Pattern Detection', x: 796, y: 474, width: 360, height: 280, z: 65, minimized: true, dock: null },
+  { id: 'terminal-console-panel', type: 'console', title: 'Terminal Console', x: 1170, y: 474, width: 360, height: 280, z: 66, minimized: true, dock: 'bottom' },
+  { id: 'ai-chat-panel', type: 'chat', title: 'AI Chat', x: 1244, y: 96, width: 360, height: 360, z: 67, minimized: true, dock: 'right' },
+  { id: 'trade-exec-panel', type: 'execution', title: 'Trade Execution', x: 1244, y: 474, width: 360, height: 280, z: 68, minimized: true, dock: 'right' },
+  { id: 'system-monitor-panel', type: 'monitor', title: 'System Monitor', x: 860, y: 860, width: 360, height: 220, z: 69, minimized: true, dock: 'bottom' },
+]
+
+function getBaseWorkspaceSnapshot(state) {
+  return {
+    windows: state.windows,
+    panels: state.panels,
+    nextZ: state.nextZ,
+    activeWindowId: state.activeWindowId,
+    activePanelId: state.activePanelId,
+    themeId: state.themeId,
+    mode: state.mode,
+    sidebar: state.sidebar,
+  }
+}
+
+const defaultWorkspacePresets = {
+  scalping: {
+    id: 'scalping',
+    name: 'Scalping Workspace',
+    layout: {
+      windows: defaultWindows,
+      panels: defaultPanels,
+      nextZ: 20,
+      activeWindowId: 'neural-feed',
+      activePanelId: null,
+      themeId: 'neural-dark',
+      mode: 'default',
+      sidebar: { collapsed: false, compact: false, pinned: true, autoHide: false, floating: false },
+    },
+  },
+}
+
 export const useOSStore = create(
   persist(
     (set, get) => ({
       windows: defaultWindows,
+      panels: defaultPanels,
       nextZ: 20,
       activeWindowId: 'neural-feed',
+      activePanelId: null,
       visionDocked: true,
+      themeId: 'neural-dark',
+      themePreviewId: null,
+      mode: 'default',
+      sidebar: { collapsed: false, compact: false, pinned: true, autoHide: false, floating: false },
+      commandPaletteOpen: false,
+      workspacePresets: defaultWorkspacePresets,
+      activeWorkspaceId: 'scalping',
 
       focusWindow: (id) =>
         set((state) => {
@@ -470,6 +531,18 @@ export const useOSStore = create(
             nextZ,
             activeWindowId: id,
             windows: state.windows.map((item) =>
+              item.id === id ? { ...item, z: nextZ, minimized: false } : item
+            ),
+          }
+        }),
+
+      focusPanel: (id) =>
+        set((state) => {
+          const nextZ = state.nextZ + 1
+          return {
+            nextZ,
+            activePanelId: id,
+            panels: state.panels.map((item) =>
               item.id === id ? { ...item, z: nextZ, minimized: false } : item
             ),
           }
@@ -528,6 +601,13 @@ export const useOSStore = create(
           ),
         })),
 
+      updatePanel: (id, patch) =>
+        set((state) => ({
+          panels: state.panels.map((item) =>
+            item.id === id ? { ...item, ...patch } : item
+          ),
+        })),
+
       minimizeWindow: (id) =>
         set((state) => ({
           windows: state.windows.map((item) =>
@@ -540,6 +620,30 @@ export const useOSStore = create(
         set((state) => ({
           windows: state.windows.filter((item) => item.id !== id),
           activeWindowId: state.activeWindowId === id ? null : state.activeWindowId,
+        })),
+
+      togglePanel: (type) =>
+        set((state) => {
+          const existing = state.panels.find((item) => item.type === type)
+          if (!existing) return state
+          const nextZ = state.nextZ + 1
+          return {
+            nextZ,
+            activePanelId: existing.id,
+            panels: state.panels.map((item) =>
+              item.id === existing.id
+                ? { ...item, minimized: !item.minimized, z: nextZ }
+                : item
+            ),
+          }
+        }),
+
+      closePanel: (id) =>
+        set((state) => ({
+          panels: state.panels.map((item) =>
+            item.id === id ? { ...item, minimized: true } : item
+          ),
+          activePanelId: state.activePanelId === id ? null : state.activePanelId,
         })),
 
       snapWindow: (id, zone) => {
@@ -558,16 +662,96 @@ export const useOSStore = create(
       },
 
       restoreWindow: (id) => get().focusWindow(id),
-      resetWorkspace: () => set({ windows: defaultWindows, nextZ: 20, activeWindowId: 'neural-feed' }),
+      restorePanel: (id) => get().focusPanel(id),
+      resetWorkspace: () =>
+        set({
+          windows: defaultWindows,
+          panels: defaultPanels,
+          nextZ: 20,
+          activeWindowId: 'neural-feed',
+          activePanelId: null,
+        }),
       setVisionDocked: (visionDocked) => set({ visionDocked }),
+      setTheme: (themeId) =>
+        set(() => ({ themeId: THEME_IDS.includes(themeId) ? themeId : 'neural-dark', themePreviewId: null })),
+      previewTheme: (themePreviewId) => set({ themePreviewId }),
+      cycleTheme: () =>
+        set((state) => {
+          const current = state.themePreviewId || state.themeId
+          const index = THEME_IDS.indexOf(current)
+          const nextId = THEME_IDS[(index + 1) % THEME_IDS.length]
+          return { themeId: nextId, themePreviewId: null }
+        }),
+      setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+      setMode: (mode) => set({ mode }),
+      setSidebarState: (patch) =>
+        set((state) => ({
+          sidebar: { ...state.sidebar, ...patch },
+        })),
+      saveWorkspacePreset: (name) =>
+        set((state) => {
+          const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+          const snapshot = getBaseWorkspaceSnapshot(state)
+          return {
+            workspacePresets: {
+              ...state.workspacePresets,
+              [id]: { id, name, layout: snapshot },
+            },
+            activeWorkspaceId: id,
+          }
+        }),
+      loadWorkspacePreset: (id) =>
+        set((state) => {
+          const preset = state.workspacePresets[id]
+          if (!preset) return state
+          return { ...preset.layout, activeWorkspaceId: id }
+        }),
+      deleteWorkspacePreset: (id) =>
+        set((state) => {
+          if (id === 'scalping') return state
+          const next = { ...state.workspacePresets }
+          delete next[id]
+          return { workspacePresets: next, activeWorkspaceId: 'scalping' }
+        }),
+      exportWorkspaceBundle: () => {
+        const state = get()
+        return JSON.stringify(
+          {
+            version: 1,
+            exportedAt: new Date().toISOString(),
+            presets: state.workspacePresets,
+            activeWorkspaceId: state.activeWorkspaceId,
+            themeId: state.themeId,
+          },
+          null,
+          2
+        )
+      },
+      importWorkspaceBundle: (bundleText) =>
+        set((state) => {
+          const parsed = safeParse(bundleText, null)
+          if (!parsed?.presets) return state
+          return {
+            workspacePresets: { ...state.workspacePresets, ...parsed.presets },
+            activeWorkspaceId: parsed.activeWorkspaceId || state.activeWorkspaceId,
+            themeId: parsed.themeId || state.themeId,
+          }
+        }),
     }),
     {
       name: 'neurotrade-market-os',
       partialize: (state) => ({
         windows: state.windows,
+        panels: state.panels,
         nextZ: state.nextZ,
         activeWindowId: state.activeWindowId,
+        activePanelId: state.activePanelId,
         visionDocked: state.visionDocked,
+        themeId: state.themeId,
+        mode: state.mode,
+        sidebar: state.sidebar,
+        workspacePresets: state.workspacePresets,
+        activeWorkspaceId: state.activeWorkspaceId,
       }),
     }
   )

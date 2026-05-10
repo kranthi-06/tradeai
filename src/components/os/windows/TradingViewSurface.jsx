@@ -1,4 +1,6 @@
 import { ExternalLink } from 'lucide-react'
+import { useOSStore } from '../../../store'
+import { THEME_MAP } from '../../../theme/themes'
 
 const symbolMap = {
   'RELIANCE.NS': 'NSE:RELIANCE',
@@ -10,12 +12,14 @@ const symbolMap = {
   TSLA: 'NASDAQ:TSLA',
 }
 
-function tradingViewUrl(symbol) {
+function tradingViewUrl(symbol, themeId) {
   const tvSymbol = encodeURIComponent(symbolMap[symbol] || symbol)
-  return `https://s.tradingview.com/widgetembed/?symbol=${tvSymbol}&interval=15&hidesidetoolbar=1&symboledit=1&saveimage=0&toolbarbg=020617&studies=[]&theme=dark&style=1&timezone=Asia%2FKolkata&withdateranges=1&hideideas=1&studies_overrides={}&overrides={}&enabled_features=[]&disabled_features=[]`
+  const tvTheme = THEME_MAP[themeId]?.tradingViewTheme || 'dark'
+  return `https://s.tradingview.com/widgetembed/?symbol=${tvSymbol}&interval=15&hidesidetoolbar=1&symboledit=1&saveimage=0&toolbarbg=020617&studies=[]&theme=${tvTheme}&style=1&timezone=Asia%2FKolkata&withdateranges=1&hideideas=1&studies_overrides={}&overrides={}&enabled_features=[]&disabled_features=[]`
 }
 
 export default function TradingViewSurface({ symbol }) {
+  const { themeId } = useOSStore()
   return (
     <div className="tradingview-surface">
       <div className="tradingview-header">
@@ -29,7 +33,7 @@ export default function TradingViewSurface({ symbol }) {
       </div>
       <iframe
         title={`${symbol} TradingView chart`}
-        src={tradingViewUrl(symbol)}
+        src={tradingViewUrl(symbol, themeId)}
         className="tradingview-frame"
         allowFullScreen
       />

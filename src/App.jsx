@@ -1,5 +1,11 @@
 import OSLayout from './components/os/OSLayout'
+import ThemeRuntimeBridge from './components/os/ThemeRuntimeBridge'
 
 export default function App() {
-  return <OSLayout />
+  return (
+    <>
+      <ThemeRuntimeBridge />
+      <OSLayout />
+    </>
+  )
 }

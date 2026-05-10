@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Rnd } from 'react-rnd'
 import { Maximize2, Minus, PanelLeft, PanelRight, Square, X } from 'lucide-react'
 import { motion } from 'framer-motion'
@@ -8,10 +9,11 @@ import AIMarketCopilot from './windows/AIMarketCopilot'
 import NeuralSignalFeed from './windows/NeuralSignalFeed'
 import TradingViewSurface from './windows/TradingViewSurface'
 import LiveNewsEngine from './windows/LiveNewsEngine'
+import FloatingPanels from './FloatingPanels'
 
 const spring = { type: 'spring', stiffness: 300, damping: 30 }
 
-function WindowContent({ windowState }) {
+const WindowContent = memo(function WindowContent({ windowState }) {
   if (windowState.type === 'chart') return <TradingViewSurface symbol={windowState.symbol} />
   if (windowState.type === 'signals') return <NeuralSignalFeed />
   if (windowState.type === 'watchlist') return <Watchlist />
@@ -19,10 +21,11 @@ function WindowContent({ windowState }) {
   if (windowState.type === 'copilot') return <AIMarketCopilot />
   if (windowState.type === 'news') return <LiveNewsEngine />
   return <NeuralSignalFeed />
-}
+})
 
 export default function WindowManager() {
-  const { windows, activeWindowId, focusWindow, updateWindow, minimizeWindow, closeWindow, snapWindow } = useOSStore()
+  const { windows, activeWindowId, focusWindow, updateWindow, minimizeWindow, closeWindow, snapWindow, restoreWindow } = useOSStore()
+  const minimizedWindows = windows.filter((item) => item.minimized)
 
   return (
     <main className="window-plane">
@@ -93,6 +96,17 @@ export default function WindowManager() {
           </Rnd>
         )
       })}
+      <FloatingPanels />
+      {minimizedWindows.length > 0 && (
+        <div className="os-dock glass">
+          {minimizedWindows.map((item) => (
+            <button key={item.id} className="os-dock-button" onClick={() => restoreWindow(item.id)}>
+              <span className="mono">{item.type.toUpperCase()}</span>
+              <span>{item.title.slice(0, 12)}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </main>
   )
 }
