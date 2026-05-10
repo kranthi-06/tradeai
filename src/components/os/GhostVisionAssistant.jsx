@@ -43,14 +43,7 @@ export default function GhostVisionAssistant() {
   async function openFloatingHud() {
     if (window.neuroTrade?.openOverlay) {
       await window.neuroTrade.openOverlay()
-      return
     }
-
-    window.open(
-      `${window.location.origin}${window.location.pathname}?overlay=1`,
-      'ghost-vision-hud',
-      'popup=yes,width=410,height=720,resizable=yes,noopener=no'
-    )
   }
 
   const active = status?.running || status?.active
@@ -75,7 +68,8 @@ export default function GhostVisionAssistant() {
           className="ghost-open-hud"
           type="button"
           onClick={openFloatingHud}
-          title={window.neuroTrade?.openOverlay ? 'Open desktop floating HUD' : 'Open HUD preview popup'}
+          disabled={!window.neuroTrade?.openOverlay}
+          title={window.neuroTrade?.openOverlay ? 'Open desktop floating HUD' : 'Install/run the Electron desktop app to open the native HUD'}
         >
           <MonitorUp size={14} />
           <span>Open HUD</span>

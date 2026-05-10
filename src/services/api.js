@@ -8,6 +8,10 @@ function isLocalHost() {
   return ['localhost', '127.0.0.1', '0.0.0.0'].includes(window.location.hostname)
 }
 
+function isDesktopRuntime() {
+  return Boolean(window.neuroTrade)
+}
+
 function isVercelHost() {
   return window.location.hostname.endsWith('.vercel.app')
 }
@@ -29,6 +33,7 @@ function getConfiguredBackendOrigin() {
 }
 
 export function getApiBase() {
+  if (isDesktopRuntime()) return 'http://127.0.0.1:8000/api/v1'
   const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
   if (apiUrl && !(isVercelHost() && isKnownBrokenBackend(apiUrl))) return apiUrl
   if (isLocalHost()) return 'http://localhost:8000/api/v1'
@@ -36,6 +41,7 @@ export function getApiBase() {
 }
 
 export function getWsUrl(channel = 'signals') {
+  if (isDesktopRuntime()) return `ws://127.0.0.1:8000/ws/${channel}`
   const wsUrl = import.meta.env.VITE_WS_URL?.replace(/\/$/, '')
   if (wsUrl && !isKnownBrokenBackend(wsUrl)) {
     return `${wsUrl.replace(/^https:/, 'wss:')}/ws/${channel}`
@@ -66,6 +72,7 @@ export function shouldUseDemoStreamFallback() {
 }
 
 export function supportsWebSocketStream() {
+  if (isDesktopRuntime()) return true
   const wsUrl = import.meta.env.VITE_WS_URL || ''
   if (isKnownBrokenBackend(wsUrl)) return false
   return Boolean(wsUrl) || isLocalHost()

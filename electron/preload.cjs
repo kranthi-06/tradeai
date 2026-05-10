@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('neuroTrade', {
   close: () => ipcRenderer.invoke('window:close'),
   openOverlay: () => ipcRenderer.invoke('window:open-overlay'),
   toggleAlwaysOnTop: () => ipcRenderer.invoke('window:toggle-always-on-top'),
+  setClickThrough: (enabled) => ipcRenderer.invoke('window:set-click-through', enabled),
+  getRuntimeStatus: () => ipcRenderer.invoke('window:get-runtime-status'),
   startLiveReading: () => ipcRenderer.invoke('vision:start-live-reading'),
   stopLiveReading: () => ipcRenderer.invoke('vision:stop-live-reading'),
   onLiveReadingState: (callback) => {

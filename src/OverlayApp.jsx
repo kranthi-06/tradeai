@@ -236,7 +236,9 @@ export default function OverlayApp() {
   const [compact, setCompact] = useState(false)
   const [scanCount, setScanCount] = useState(0)
   const [useDemo, setUseDemo] = useState(false)
+  const [clickThrough, setClickThrough] = useState(false)
   const scanInterval = useRef(null)
+  const clickThroughTimer = useRef(null)
 
   const realSignal = useSignalStore((state) => state.currentSignal)
   const indicators = useSignalStore((state) => state.indicators)
@@ -251,7 +253,11 @@ export default function OverlayApp() {
 
   useEffect(() => {
     document.body.classList.add('overlay-mode')
-    return () => document.body.classList.remove('overlay-mode')
+    return () => {
+      document.body.classList.remove('overlay-mode')
+      window.clearTimeout(clickThroughTimer.current)
+      window.neuroTrade?.setClickThrough?.(false)
+    }
   }, [])
 
   useEffect(() => {
@@ -378,6 +384,19 @@ export default function OverlayApp() {
     }
   }
 
+  async function toggleClickThrough() {
+    const nextValue = !clickThrough
+    setClickThrough(nextValue)
+    await window.neuroTrade?.setClickThrough?.(nextValue)
+    window.clearTimeout(clickThroughTimer.current)
+    if (nextValue) {
+      clickThroughTimer.current = window.setTimeout(() => {
+        setClickThrough(false)
+        window.neuroTrade?.setClickThrough?.(false)
+      }, 8000)
+    }
+  }
+
   return (
     <div className="ov-root">
       <motion.section
@@ -436,6 +455,13 @@ export default function OverlayApp() {
               onClick={() => window.neuroTrade?.toggleAlwaysOnTop?.()}
             >
               <Pin size={12} />
+            </button>
+            <button
+              className={`ov-ctrl-btn ${clickThrough ? 'active' : ''}`}
+              title="Click-through for 8 seconds"
+              onClick={toggleClickThrough}
+            >
+              <EyeOff size={12} />
             </button>
             <button
               className="ov-ctrl-btn"

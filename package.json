@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "desktop:dev": "electron .",
-    "desktop:prod": "npm run build && electron ."
+    "desktop:prod": "npm run build && set ELECTRON_RENDERER=file&& electron ."
   },
   "dependencies": {
     "axios": "^1.9.0",
