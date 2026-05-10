@@ -106,6 +106,8 @@ function broadcastReadingState(isReading, status = null) {
 app.whenReady().then(() => {
   startVisionBackend()
   createMainWindow()
+  createOverlayWindow()
+  autoStartVision()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -151,6 +153,16 @@ ipcMain.handle('window:get-runtime-status', async () => ({
 }))
 
 ipcMain.handle('vision:start-live-reading', async () => {
+  return startLiveVisionReading()
+})
+
+ipcMain.handle('vision:stop-live-reading', async () => {
+  const status = await backendRequest('/api/v1/vision/stop', { method: 'POST' })
+  broadcastReadingState(false, status)
+  return status
+})
+
+async function startLiveVisionReading() {
   createOverlayWindow()
   await ensureBackendReady()
   const status = await backendRequest('/api/v1/vision/start', {
@@ -159,13 +171,20 @@ ipcMain.handle('vision:start-live-reading', async () => {
   })
   broadcastReadingState(true, status)
   return status
-})
+}
 
-ipcMain.handle('vision:stop-live-reading', async () => {
-  const status = await backendRequest('/api/v1/vision/stop', { method: 'POST' })
-  broadcastReadingState(false, status)
-  return status
-})
+async function autoStartVision(attempt = 1) {
+  try {
+    await startLiveVisionReading()
+  } catch (error) {
+    console.warn(`Unable to auto-start desktop vision attempt ${attempt}: ${error.message}`)
+    if (attempt < 3) {
+      setTimeout(() => {
+        autoStartVision(attempt + 1)
+      }, 5000)
+    }
+  }
+}
 
 async function backendRequest(pathname, options = {}) {
   const response = await fetch(`${backendUrl}${pathname}`, {
@@ -236,7 +255,7 @@ function resolvePythonExecutable() {
 
 async function ensureBackendReady() {
   startVisionBackend()
-  const deadline = Date.now() + 12000
+  const deadline = Date.now() + 90000
   while (Date.now() < deadline) {
     try {
       const response = await fetch(`${backendUrl}/api/v1/live`)

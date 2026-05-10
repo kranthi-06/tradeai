@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 import asyncio
 import json
 import logging
+import os
 import time
 import sentry_sdk
 from prometheus_fastapi_instrumentator import Instrumentator
@@ -58,6 +59,7 @@ def configure_logging():
 
 configure_logging()
 logger = logging.getLogger("neurotrade")
+IS_DESKTOP_RUNTIME = os.getenv("NEUROTRADE_DESKTOP") == "1"
 
 if settings.SENTRY_DSN:
     sentry_sdk.init(
@@ -76,28 +78,32 @@ async def lifespan(app: FastAPI):
     logger.info(f"  Starting up...")
     logger.info("=" * 60)
 
-    # Fail-fast config validation
+    # Fail-fast config validation. Desktop mode is a local vision runtime and
+    # must boot even when cloud services are unavailable.
     missing = []
-    if not settings.MONGODB_URI:
+    if not IS_DESKTOP_RUNTIME and not settings.MONGODB_URI:
         missing.append("MONGODB_URI")
     if not settings.REDIS_URL:
         missing.append("REDIS_URL")
-    if not settings.JWT_SECRET:
+    if not IS_DESKTOP_RUNTIME and not settings.JWT_SECRET:
         missing.append("JWT_SECRET")
-    if not settings.GROQ_API_KEY:
+    if not IS_DESKTOP_RUNTIME and not settings.GROQ_API_KEY:
         missing.append("GROQ_API_KEY")
-    if not settings.NEWS_API_KEY:
+    if not IS_DESKTOP_RUNTIME and not settings.NEWS_API_KEY:
         missing.append("NEWS_API_KEY")
     if missing:
         raise RuntimeError(f"Missing required environment variables: {', '.join(missing)}")
 
     # Connect to MongoDB Atlas
-    try:
-        await connect_db()
-        logger.info("✅ MongoDB Atlas connected")
-    except Exception as e:
-        logger.error(f"❌ MongoDB connection failed: {e}")
-        raise
+    if IS_DESKTOP_RUNTIME:
+        logger.info("Desktop runtime active: skipping MongoDB startup")
+    else:
+        try:
+            await connect_db()
+            logger.info("MongoDB Atlas connected")
+        except Exception as e:
+            logger.error(f"MongoDB connection failed: {e}")
+            raise
 
     # Connect Redis realtime bus
     try:

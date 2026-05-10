@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import asyncio
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable, Dict, Optional
@@ -66,7 +67,11 @@ class ChartVisionEngine:
         self._model_signature = None
         repo_root = Path(__file__).resolve().parents[3]
         vision_root = repo_root / "vision"
+        env_model_value = str(os.getenv("YOLO_MODEL_PATH", "")).strip()
+        env_model = Path(env_model_value).expanduser() if env_model_value else None
         self.model_candidates = [
+            env_model if str(env_model) else None,
+            repo_root / "best.pt",
             vision_root / "models" / "candlestick_yolov8_best.pt",
             vision_root / "runs" / "detect" / "candlestick_model" / "weights" / "best.pt",
             vision_root / "runs" / "detect" / "runs" / "detect" / "candlestick_model" / "weights" / "best.pt",
@@ -335,6 +340,8 @@ class ChartVisionEngine:
 
     def _resolve_model_path(self) -> Optional[Path]:
         for path in self.model_candidates:
+            if path is None:
+                continue
             if path.exists() and path.stat().st_size > 0:
                 return path
         return None
