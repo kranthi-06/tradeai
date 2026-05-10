@@ -1,6 +1,6 @@
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { Rnd } from 'react-rnd'
-import { Maximize2, Minus, PanelLeft, PanelRight, Square, X } from 'lucide-react'
+import { Maximize2, Minus, PanelLeft, PanelRight, Square, X, Brain } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useOSStore } from '../../store'
 import MarketOpportunities from '../MarketOpportunities'
@@ -9,6 +9,10 @@ import AIMarketCopilot from './windows/AIMarketCopilot'
 import NeuralSignalFeed from './windows/NeuralSignalFeed'
 import TradingViewSurface from './windows/TradingViewSurface'
 import LiveNewsEngine from './windows/LiveNewsEngine'
+import AIScanner from './windows/AIScanner'
+import SentimentEngine from './windows/SentimentEngine'
+import TradeTerminal from './windows/TradeTerminal'
+import XAIModal from './windows/XAIModal'
 import FloatingPanels from './FloatingPanels'
 
 const spring = { type: 'spring', stiffness: 300, damping: 30 }
@@ -20,17 +24,34 @@ const WindowContent = memo(function WindowContent({ windowState }) {
   if (windowState.type === 'opportunities') return <MarketOpportunities />
   if (windowState.type === 'copilot') return <AIMarketCopilot />
   if (windowState.type === 'news') return <LiveNewsEngine />
+  if (windowState.type === 'scanner') return <AIScanner />
+  if (windowState.type === 'sentiment') return <SentimentEngine />
+  if (windowState.type === 'terminal') return <TradeTerminal />
   return <NeuralSignalFeed />
 })
+
+const WINDOW_TYPE_COLORS = {
+  chart: 'var(--accent-primary)',
+  signals: '#8b5cf6',
+  watchlist: '#22c55e',
+  opportunities: '#f59e0b',
+  copilot: '#00f0ff',
+  news: '#3b82f6',
+  scanner: '#ef4444',
+  sentiment: '#ec4899',
+  terminal: '#22c55e',
+}
 
 export default function WindowManager() {
   const { windows, activeWindowId, focusWindow, updateWindow, minimizeWindow, closeWindow, snapWindow, restoreWindow } = useOSStore()
   const minimizedWindows = windows.filter((item) => item.minimized)
+  const [xaiSignal, setXaiSignal] = useState(null)
 
   return (
     <main className="window-plane">
       {windows.filter((item) => !item.minimized).map((windowState) => {
         const active = activeWindowId === windowState.id
+        const ledColor = WINDOW_TYPE_COLORS[windowState.type] || 'var(--accent-primary)'
 
         return (
           <Rnd
@@ -57,35 +78,35 @@ export default function WindowManager() {
           >
             <motion.section
               className={`os-window ${active ? 'active' : ''}`}
-              initial={{ opacity: 0, scale: 0.97 }}
+              initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={spring}
             >
               <div className="os-window-titlebar">
                 <div className="os-window-traffic">
-                  <button type="button" className="danger" onClick={() => closeWindow(windowState.id)} title="Close">
-                    <X size={11} />
+                  <button type="button" className="traffic-close" onClick={() => closeWindow(windowState.id)} title="Close">
+                    <X size={10} />
                   </button>
-                  <button type="button" onClick={() => minimizeWindow(windowState.id)} title="Minimize">
-                    <Minus size={11} />
+                  <button type="button" className="traffic-minimize" onClick={() => minimizeWindow(windowState.id)} title="Minimize">
+                    <Minus size={10} />
                   </button>
-                  <button type="button" onClick={() => snapWindow(windowState.id, 'max')} title="Maximize">
-                    <Maximize2 size={11} />
+                  <button type="button" className="traffic-maximize" onClick={() => snapWindow(windowState.id, 'max')} title="Maximize">
+                    <Maximize2 size={10} />
                   </button>
                 </div>
                 <div className="os-window-title">
-                  <span className="os-window-led" />
+                  <span className="os-window-led" style={{ background: ledColor, boxShadow: `0 0 8px ${ledColor}` }} />
                   <span>{windowState.title}</span>
                 </div>
                 <div className="os-window-snap">
                   <button type="button" onClick={() => snapWindow(windowState.id, 'left')} title="Snap left">
-                    <PanelLeft size={13} />
+                    <PanelLeft size={12} />
                   </button>
                   <button type="button" onClick={() => snapWindow(windowState.id, 'right')} title="Snap right">
-                    <PanelRight size={13} />
+                    <PanelRight size={12} />
                   </button>
-                  <button type="button" onClick={() => snapWindow(windowState.id, 'max')} title="Fill workspace">
-                    <Square size={12} />
+                  <button type="button" onClick={() => snapWindow(windowState.id, 'max')} title="Fill">
+                    <Square size={11} />
                   </button>
                 </div>
               </div>
@@ -96,17 +117,21 @@ export default function WindowManager() {
           </Rnd>
         )
       })}
+
       <FloatingPanels />
+
       {minimizedWindows.length > 0 && (
         <div className="os-dock glass">
           {minimizedWindows.map((item) => (
             <button key={item.id} className="os-dock-button" onClick={() => restoreWindow(item.id)}>
-              <span className="mono">{item.type.toUpperCase()}</span>
-              <span>{item.title.slice(0, 12)}</span>
+              <span className="os-dock-led" style={{ background: WINDOW_TYPE_COLORS[item.type] || '#00f0ff' }} />
+              <span className="mono">{item.title.slice(0, 14)}</span>
             </button>
           ))}
         </div>
       )}
+
+      {xaiSignal && <XAIModal signal={xaiSignal} onClose={() => setXaiSignal(null)} />}
     </main>
   )
 }

@@ -4,6 +4,9 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import OverlayApp from './OverlayApp'
 import './index.css'
+import './components-new.css'
+import './components-new2.css'
+import './components-workspace.css'
 
 const isOverlay = window.location.search.includes('overlay=1') || window.location.pathname.includes('overlay')
 const Root = isOverlay ? OverlayApp : App

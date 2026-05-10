@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Command, LayoutTemplate, PanelsTopLeft, Palette, Save, SunMoon } from 'lucide-react'
+import { Command, LayoutTemplate, Palette, Save, SunMoon, Wifi, WifiOff, Gauge, Cpu, Clock } from 'lucide-react'
 import { useMarketStore, useOSStore, useUIStore } from '../../store'
 import ThemePalette from './ThemePalette'
 
@@ -7,40 +7,29 @@ const formatPrice = (p) => p != null ? Number(p).toFixed(2) : null
 const formatPercent = (p) => p != null ? `${Number(p) > 0 ? '+' : ''}${Number(p).toFixed(2)}%` : null
 
 const fallbackSymbols = [
-  { symbol: 'RELIANCE', name: 'Reliance', price: 2954.20, change: 1.2 },
-  { symbol: 'NIFTY50', name: 'Nifty 50', price: 22450.10, change: 0.8 },
-  { symbol: 'BTCUSDT', name: 'Bitcoin', price: 68500.00, change: -1.5 },
-  { symbol: 'HDFCBANK', name: 'HDFC Bank', price: 1640.45, change: 0.5 },
-  { symbol: 'INFY', name: 'Infosys', price: 1480.90, change: -0.3 },
-  { symbol: 'TCS', name: 'TCS', price: 3950.25, change: 2.1 },
-  { symbol: 'EURUSD', name: 'EUR/USD', price: 1.0850, change: 0.1 },
-]
-
-const panelOptions = [
-  { label: 'Watchlist', type: 'watchlist' },
-  { label: 'Live News', type: 'news' },
-  { label: 'AI Assistant', type: 'assistant' },
-  { label: 'Alert Center', type: 'alerts' },
-  { label: 'Market Depth', type: 'depth' },
-  { label: 'Pattern Detection', type: 'patterns' },
-  { label: 'Terminal Console', type: 'console' },
-  { label: 'AI Chat', type: 'chat' },
-  { label: 'Trade Execution', type: 'execution' },
-  { label: 'System Monitor', type: 'monitor' },
+  { symbol: 'NIFTY50', name: 'Nifty 50', price: 22450.10, change: 0.82 },
+  { symbol: 'RELIANCE', name: 'Reliance', price: 2954.20, change: 1.23 },
+  { symbol: 'BTCUSDT', name: 'Bitcoin', price: 68500.00, change: -1.52 },
+  { symbol: 'HDFCBANK', name: 'HDFC Bank', price: 1640.45, change: 0.54 },
+  { symbol: 'INFY', name: 'Infosys', price: 1480.90, change: -0.31 },
+  { symbol: 'TCS', name: 'TCS', price: 3950.25, change: 2.14 },
+  { symbol: 'EURUSD', name: 'EUR/USD', price: 1.0850, change: 0.11 },
+  { symbol: 'ETHUSDT', name: 'Ethereum', price: 3820.50, change: 2.45 },
+  { symbol: 'SENSEX', name: 'Sensex', price: 74250.80, change: 0.67 },
+  { symbol: 'GOLD', name: 'Gold', price: 72450.00, change: 0.34 },
 ]
 
 function TickerPrint({ stock }) {
   const previous = useRef(stock.price)
   const [flash, setFlash] = useState(null)
-  
   const isUp = stock.change > 0
   const isDown = stock.change < 0
 
   useEffect(() => {
     if (stock.price !== previous.current) {
-      setFlash(stock.price > previous.current ? 'up' : 'down')
+      setFlash(stock.price > previous.current ? 'flash-up' : 'flash-down')
       previous.current = stock.price
-      const timeout = window.setTimeout(() => setFlash(null), 420)
+      const timeout = window.setTimeout(() => setFlash(null), 500)
       return () => window.clearTimeout(timeout)
     }
   }, [stock.price])
@@ -51,8 +40,8 @@ function TickerPrint({ stock }) {
       onClick={() => useOSStore.getState().spawnWindow('chart', { symbol: stock.symbol })}
     >
       <span className="ticker-symbol">{stock.symbol}</span>
-      <span className="ticker-price">{formatPrice(stock.price) || 'SYNC'}</span>
-      <span className="ticker-change">{formatPercent(stock.change) || '0.00%'}</span>
+      <span className="ticker-price mono">{formatPrice(stock.price) || '—'}</span>
+      <span className={`ticker-change mono ${isUp ? 'up' : 'down'}`}>{formatPercent(stock.change) || '0.00%'}</span>
     </button>
   )
 }
@@ -62,20 +51,26 @@ export default function OSTopStrip() {
   const { backendConnected } = useUIStore()
   const {
     setCommandPaletteOpen,
-    commandPaletteOpen,
     cycleTheme,
     saveWorkspacePreset,
     workspacePresets,
     loadWorkspacePreset,
     activeWorkspaceId,
-    togglePanel,
     exportWorkspaceBundle,
     importWorkspaceBundle,
   } = useOSStore()
   const [themeOpen, setThemeOpen] = useState(false)
-  
+  const [currentTime, setCurrentTime] = useState(new Date())
+  const [latency, setLatency] = useState(12)
+
+  useEffect(() => {
+    const clockInterval = setInterval(() => setCurrentTime(new Date()), 1000)
+    const latencyInterval = setInterval(() => setLatency(Math.floor(8 + Math.random() * 18)), 3000)
+    return () => { clearInterval(clockInterval); clearInterval(latencyInterval) }
+  }, [])
+
   const symbols = watchlist.length > 0 ? watchlist : fallbackSymbols
-  const loop = [...symbols, ...symbols, ...symbols] // triple for smooth infinite scroll
+  const loop = [...symbols, ...symbols, ...symbols]
   const presets = useMemo(() => Object.values(workspacePresets), [workspacePresets])
 
   const handleExportWorkspace = () => {
@@ -88,19 +83,15 @@ export default function OSTopStrip() {
     URL.revokeObjectURL(url)
   }
 
-  const handleImportWorkspace = () => {
-    const raw = window.prompt('Paste exported workspace JSON')
-    if (raw) importWorkspaceBundle(raw)
-  }
-
   return (
     <>
+      {/* Primary Market Strip */}
       <div className="os-top-strip">
         <div className={`os-connection-status ${backendConnected ? 'online' : 'offline'}`}>
-          <div className="status-indicator" />
-          <span className="mono">MARKET SYNC</span>
+          {backendConnected ? <Wifi size={12} /> : <WifiOff size={12} />}
+          <span className="mono">{backendConnected ? 'LIVE' : 'SYNC'}</span>
         </div>
-        
+
         <div className="os-ticker-marquee">
           <div className="os-ticker-track">
             {loop.map((stock, index) => (
@@ -109,53 +100,49 @@ export default function OSTopStrip() {
           </div>
         </div>
 
-        <div className="os-pulse-indicator">
-          <span className="mono text-[10px] text-neon-orange">SYSTEM HEAT: 84%</span>
+        <div className="os-strip-metrics">
+          <div className="strip-metric" title="System Latency">
+            <Gauge size={11} />
+            <span className={`mono ${latency > 20 ? 'text-warning' : 'text-good'}`}>{latency}ms</span>
+          </div>
+          <div className="strip-metric" title="AI Confidence">
+            <Cpu size={11} />
+            <span className="mono text-accent">84%</span>
+          </div>
+          <div className="strip-metric clock" title="Market Time">
+            <Clock size={11} />
+            <span className="mono">{currentTime.toLocaleTimeString('en-IN', { hour12: false })}</span>
+          </div>
         </div>
       </div>
 
+      {/* Command Bar */}
       <div className="os-command-bar glass">
         <div className="workspace-preset-group">
-          <LayoutTemplate size={14} />
-          <select value={activeWorkspaceId} onChange={(event) => loadWorkspacePreset(event.target.value)}>
+          <LayoutTemplate size={13} />
+          <select value={activeWorkspaceId} onChange={(e) => loadWorkspacePreset(e.target.value)}>
             {presets.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.name}
-              </option>
+              <option key={preset.id} value={preset.id}>{preset.name}</option>
             ))}
           </select>
-          <button className="btn-ghost" onClick={() => saveWorkspacePreset(`Workspace ${Date.now().toString().slice(-4)}`)}>
-            <Save size={13} />
-            Save
+          <button className="btn-cmd" onClick={() => saveWorkspacePreset(`WS-${Date.now().toString().slice(-4)}`)} title="Save workspace">
+            <Save size={12} />
           </button>
-          <button className="btn-ghost" onClick={handleExportWorkspace}>Export</button>
-          <button className="btn-ghost" onClick={handleImportWorkspace}>Import</button>
         </div>
+
         <div className="command-actions">
-          <button className="btn-ghost" onClick={() => setThemeOpen((value) => !value)}>
-            <Palette size={13} />
-            Themes
+          <button className="btn-cmd" onClick={() => setThemeOpen(v => !v)}>
+            <Palette size={12} /> <span>Themes</span>
           </button>
-          <button className="btn-ghost" onClick={cycleTheme}>
-            <SunMoon size={13} />
-            Cycle
+          <button className="btn-cmd" onClick={cycleTheme}>
+            <SunMoon size={12} />
           </button>
-          <button className="btn-ghost" onClick={() => togglePanel('news')}>
-            <PanelsTopLeft size={13} />
-            Panels
-          </button>
-          <select className="btn-ghost" defaultValue="" onChange={(event) => event.target.value && togglePanel(event.target.value)}>
-            <option value="" disabled>Panel Manager</option>
-            {panelOptions.map((panel) => (
-              <option key={panel.type} value={panel.type}>{panel.label}</option>
-            ))}
-          </select>
-          <button className="btn-ghost" onClick={() => setCommandPaletteOpen(!commandPaletteOpen)}>
-            <Command size={13} />
-            Command
+          <button className="btn-cmd primary" onClick={() => setCommandPaletteOpen(true)}>
+            <Command size={12} /> <span>Command</span> <kbd className="mono">⌘K</kbd>
           </button>
         </div>
       </div>
+
       <ThemePalette open={themeOpen} onClose={() => setThemeOpen(false)} />
     </>
   )

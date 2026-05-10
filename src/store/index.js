@@ -572,6 +572,10 @@ export const useOSStore = create(
             watchlist: 'Liquidity Matrix',
             opportunities: 'Opportunity Radar',
             copilot: 'AI Execution Copilot',
+            scanner: 'Alpha Hunter — AI Scanner',
+            sentiment: 'Sentiment Engine',
+            terminal: 'Trade Terminal',
+            news: 'News Intelligence',
           }
           const nextWindow = clampWindowPosition({
             id,
