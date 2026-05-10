@@ -8,22 +8,37 @@ function isLocalHost() {
   return ['localhost', '127.0.0.1', '0.0.0.0'].includes(window.location.hostname)
 }
 
+function isVercelHost() {
+  return window.location.hostname.endsWith('.vercel.app')
+}
+
+function isKnownBrokenBackend(url = '') {
+  return /tradeai-backend\.onrender\.com/i.test(url)
+}
+
+function normalizeApiPath(path = '') {
+  if (!path.startsWith('/')) return `/${path}`
+  return path.replace(/^\/api\/v\d+(?=\/|$)/, '') || '/'
+}
+
 function getConfiguredBackendOrigin() {
   const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
-  if (apiUrl) return apiUrl.replace(/\/api\/v\d+$/, '')
+  if (apiUrl && !(isVercelHost() && isKnownBrokenBackend(apiUrl))) return apiUrl.replace(/\/api\/v\d+$/, '')
   if (isLocalHost()) return 'http://localhost:8000'
   return window.location.origin
 }
 
 export function getApiBase() {
-  if (import.meta.env.VITE_API_URL) return import.meta.env.VITE_API_URL.replace(/\/$/, '')
+  const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
+  if (apiUrl && !(isVercelHost() && isKnownBrokenBackend(apiUrl))) return apiUrl
   if (isLocalHost()) return 'http://localhost:8000/api/v1'
   return '/api/v1'
 }
 
 export function getWsUrl(channel = 'signals') {
-  if (import.meta.env.VITE_WS_URL) {
-    return `${import.meta.env.VITE_WS_URL.replace(/\/$/, '').replace(/^https:/, 'wss:')}/ws/${channel}`
+  const wsUrl = import.meta.env.VITE_WS_URL?.replace(/\/$/, '')
+  if (wsUrl && !isKnownBrokenBackend(wsUrl)) {
+    return `${wsUrl.replace(/^https:/, 'wss:')}/ws/${channel}`
   }
   if (isLocalHost()) return `ws://localhost:8000/ws/${channel}`
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -34,36 +49,45 @@ export function getBackendDiagnostics() {
   return {
     apiBase: getApiBase(),
     backendOrigin: getConfiguredBackendOrigin(),
-    wsBase: import.meta.env.VITE_WS_URL?.replace(/\/$/, '') || (isLocalHost() ? 'ws://localhost:8000' : window.location.origin.replace(/^http/, 'ws')),
-    hasExplicitApiUrl: Boolean(import.meta.env.VITE_API_URL),
-    hasExplicitWsUrl: Boolean(import.meta.env.VITE_WS_URL),
+    wsBase: !isKnownBrokenBackend(import.meta.env.VITE_WS_URL || '')
+      ? import.meta.env.VITE_WS_URL?.replace(/\/$/, '') || (isLocalHost() ? 'ws://localhost:8000' : window.location.origin.replace(/^http/, 'ws'))
+      : null,
+    hasExplicitApiUrl: Boolean(import.meta.env.VITE_API_URL && !(isVercelHost() && isKnownBrokenBackend(import.meta.env.VITE_API_URL))),
+    hasExplicitWsUrl: Boolean(import.meta.env.VITE_WS_URL && !isKnownBrokenBackend(import.meta.env.VITE_WS_URL)),
   }
 }
 
 export function hasBackendApi() {
-  return Boolean(import.meta.env.VITE_API_URL) || isLocalHost()
+  return Boolean(getApiBase()) || isLocalHost()
 }
 
 export function shouldUseDemoStreamFallback() {
-  return false
+  return !supportsWebSocketStream()
 }
 
 export function supportsWebSocketStream() {
-  return Boolean(import.meta.env.VITE_WS_URL) || isLocalHost()
+  const wsUrl = import.meta.env.VITE_WS_URL || ''
+  if (isKnownBrokenBackend(wsUrl)) return false
+  return Boolean(wsUrl) || isLocalHost()
 }
 
 /** Generic fetch wrapper with error handling */
 async function fetchApi(path, options = {}) {
-  const base = getApiBase()
-  const url = `${base}${path}`
+  const { __forceSameOrigin, ...fetchOptions } = options
+  const base = __forceSameOrigin ? '/api/v1' : getApiBase()
+  const normalizedPath = normalizeApiPath(path)
+  const url = `${base}${normalizedPath}`
 
   try {
     const response = await fetch(url, {
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
-      ...options,
+      headers: { 'Content-Type': 'application/json', ...(fetchOptions.headers || {}) },
+      ...fetchOptions,
     })
 
     if (!response.ok) {
+      if (response.status === 404 && base !== '/api/v1') {
+        return fetchApi(normalizedPath, { ...fetchOptions, __forceSameOrigin: true })
+      }
       const text = await response.text()
       console.error(`API Error [${response.status}]: ${text}`)
       return null
@@ -77,6 +101,9 @@ async function fetchApi(path, options = {}) {
 
     return await response.json()
   } catch (error) {
+    if (!__forceSameOrigin && base !== '/api/v1') {
+      return fetchApi(normalizedPath, { ...fetchOptions, __forceSameOrigin: true })
+    }
     console.warn(`API request failed: ${path}`, error.message)
     return null
   }
