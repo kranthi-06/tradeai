@@ -843,3 +843,179 @@
     opacity: 0.8;
   }
 }
+
+/* Premium overlay surface refresh */
+.ov-root {
+  padding: 8px;
+  color: var(--text-primary, #f8fbff);
+  font-family: var(--font-body, 'Inter', sans-serif);
+}
+
+.ov-panel {
+  border-radius: 16px;
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.16));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.04)),
+    linear-gradient(135deg, color-mix(in srgb, var(--accent-primary, #22d3ee) 14%, transparent), transparent 48%),
+    rgba(5, 11, 24, 0.72);
+  box-shadow:
+    0 34px 120px rgba(0, 0, 0, 0.56),
+    0 0 54px color-mix(in srgb, var(--accent-primary, #22d3ee) 18%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(42px) saturate(1.35);
+  -webkit-backdrop-filter: blur(42px) saturate(1.35);
+}
+
+.ov-panel::before {
+  border-radius: 16px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.34), transparent 25%, transparent 62%, color-mix(in srgb, var(--accent-primary, #22d3ee) 22%, transparent)),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent-primary, #22d3ee) 18%, transparent), transparent 42%);
+  opacity: 0.8;
+}
+
+.ov-panel::after {
+  left: 24px;
+  right: 24px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.56), color-mix(in srgb, var(--accent-primary, #22d3ee) 58%, transparent), transparent);
+}
+
+.ov-header {
+  padding: 12px 14px 7px;
+}
+
+.ov-brand-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border-color: color-mix(in srgb, var(--accent-primary, #22d3ee) 42%, transparent);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.18), transparent 54%),
+    color-mix(in srgb, var(--accent-primary, #22d3ee) 13%, transparent);
+  color: var(--accent-primary, #22d3ee);
+  box-shadow:
+    0 12px 32px color-mix(in srgb, var(--accent-primary, #22d3ee) 14%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.ov-brand-title {
+  background: linear-gradient(135deg, #ffffff, var(--accent-primary, #22d3ee) 42%, var(--accent-secondary, #60a5fa));
+  background-clip: text;
+  -webkit-background-clip: text;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+}
+
+.ov-status-text,
+.ov-source-grid,
+.ov-metric-label,
+.ov-conf-label,
+.ov-section-label,
+.ov-scan-info,
+.ov-gauge-label {
+  color: var(--text-muted, #74849a);
+}
+
+.ov-ctrl-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-muted, #74849a);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.ov-ctrl-btn:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--accent-primary, #22d3ee) 38%, transparent);
+  background: color-mix(in srgb, var(--accent-primary, #22d3ee) 12%, transparent);
+  color: var(--text-primary, #f8fbff);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24), 0 0 18px color-mix(in srgb, var(--accent-primary, #22d3ee) 16%, transparent);
+}
+
+.ov-source-debug,
+.ov-pair-section,
+.ov-gauges-row,
+.ov-metric-card,
+.ov-tech-metric,
+.ov-reasoning-section {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.026)),
+    rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.ov-source-title,
+.ov-reason-item,
+.ov-idle-text,
+.ov-metric-sub {
+  color: var(--text-secondary, #b7c5d8);
+}
+
+.ov-pair-name,
+.ov-signal-value,
+.ov-conf-number,
+.ov-metric-value,
+.ov-tech-metric-value {
+  color: var(--text-primary, #f8fbff);
+}
+
+.ov-signal-banner {
+  border-radius: 12px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, currentColor 12%, transparent), rgba(255, 255, 255, 0.024)),
+    rgba(255, 255, 255, 0.03);
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11);
+}
+
+.ov-signal-icon,
+.ov-metric-icon {
+  border-radius: 10px;
+  border-color: rgba(255, 255, 255, 0.12);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.026)),
+    color-mix(in srgb, var(--accent-primary, #22d3ee) 10%, transparent);
+}
+
+.ov-pattern-chip,
+.ov-risk-badge {
+  border-radius: 999px;
+  border-color: color-mix(in srgb, currentColor 34%, transparent);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+
+.ov-action-btn {
+  min-height: 38px;
+  border-radius: 10px;
+  border-color: color-mix(in srgb, var(--accent-primary, #22d3ee) 42%, transparent);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent-primary, #22d3ee) 20%, transparent), color-mix(in srgb, var(--accent-secondary, #60a5fa) 12%, transparent)),
+    rgba(255, 255, 255, 0.035);
+  color: var(--accent-primary, #22d3ee);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.3),
+    0 0 26px color-mix(in srgb, var(--accent-primary, #22d3ee) 14%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.ov-action-btn:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--accent-primary, #22d3ee) 62%, transparent);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--accent-primary, #22d3ee) 28%, transparent), color-mix(in srgb, var(--accent-secondary, #60a5fa) 18%, transparent)),
+    rgba(255, 255, 255, 0.045);
+}
+
+.ov-idle-bar {
+  background: linear-gradient(180deg, var(--accent-primary, #22d3ee), color-mix(in srgb, var(--accent-primary, #22d3ee) 12%, transparent));
+}
+
+.ov-body::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--accent-primary, #22d3ee) 28%, transparent);
+}

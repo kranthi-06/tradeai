@@ -90,6 +90,17 @@ export default function OSLayout() {
     return () => clearInterval(interval)
   }, [checkBackendAndFetch])
 
+  useEffect(() => {
+    const root = document.documentElement
+    const updatePointerLight = (event) => {
+      root.style.setProperty('--cursor-x', `${event.clientX}px`)
+      root.style.setProperty('--cursor-y', `${event.clientY}px`)
+    }
+
+    window.addEventListener('pointermove', updatePointerLight, { passive: true })
+    return () => window.removeEventListener('pointermove', updatePointerLight)
+  }, [])
+
   return (
     <div className="os-root">
       <AnimatePresence>
@@ -109,7 +120,23 @@ export default function OSLayout() {
           <div className="os-cinematic-bg" aria-hidden="true">
             <div className="bg-glow blue-glow" />
             <div className="bg-glow cyan-glow" />
+            <div className="bg-glow violet-glow" />
+            <div className="ambient-horizon" />
+            <div className="ambient-light-field" />
             <div className="os-grid" />
+            <div className="ambient-noise" />
+            <div className="ambient-particle-field">
+              {Array.from({ length: 26 }).map((_, index) => (
+                <span
+                  key={index}
+                  style={{
+                    '--i': index,
+                    '--x': `${8 + ((index * 17) % 86)}%`,
+                    '--y': `${10 + ((index * 29) % 78)}%`,
+                  }}
+                />
+              ))}
+            </div>
           </div>
 
           <SystemStatusLayer />

@@ -78,6 +78,7 @@ export default function WindowManager() {
           >
             <motion.section
               className={`os-window ${active ? 'active' : ''}`}
+              style={{ '--window-accent': ledColor }}
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={spring}

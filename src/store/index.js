@@ -536,7 +536,7 @@ const defaultWorkspacePresets = {
       nextZ: 20,
       activeWindowId: 'neural-feed',
       activePanelId: null,
-      themeId: 'neural-dark',
+      themeId: 'neural-blue',
       mode: 'default',
       sidebar: { collapsed: false, compact: false, pinned: true, autoHide: false, floating: false },
     },
@@ -552,7 +552,7 @@ export const useOSStore = create(
       activeWindowId: 'neural-feed',
       activePanelId: null,
       visionDocked: true,
-      themeId: 'neural-dark',
+      themeId: 'neural-blue',
       themePreviewId: null,
       mode: 'default',
       sidebar: { collapsed: false, compact: false, pinned: true, autoHide: false, floating: false },
@@ -715,7 +715,7 @@ export const useOSStore = create(
         }),
       setVisionDocked: (visionDocked) => set({ visionDocked }),
       setTheme: (themeId) =>
-        set(() => ({ themeId: THEME_IDS.includes(themeId) ? themeId : 'neural-dark', themePreviewId: null })),
+        set(() => ({ themeId: THEME_IDS.includes(themeId) ? themeId : 'neural-blue', themePreviewId: null })),
       previewTheme: (themePreviewId) => set({ themePreviewId }),
       cycleTheme: () =>
         set((state) => {

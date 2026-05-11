@@ -78,6 +78,7 @@ export default function OSTopStrip() {
       {/* Primary Market Strip */}
       <div className="os-top-strip">
         <div className={`os-connection-status ${backendConnected ? 'online' : 'offline'}`}>
+          <span className="connection-orb" />
           {backendConnected ? <Wifi size={12} /> : <WifiOff size={12} />}
           <span className="mono">{backendConnected ? 'LIVE' : 'SYNC'}</span>
         </div>

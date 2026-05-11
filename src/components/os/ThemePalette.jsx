@@ -51,7 +51,7 @@ export default function ThemePalette({ open, onClose }) {
             })}
           </div>
           <p className="theme-active-note mono text-[10px]">
-            ACTIVE: {activeTheme?.name || 'Neural Dark'}
+            ACTIVE: {activeTheme?.name || 'Neural Blue'}
           </p>
         </motion.div>
       )}
