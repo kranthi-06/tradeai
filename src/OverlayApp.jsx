@@ -234,6 +234,7 @@ export default function OverlayApp() {
 
   const realSignal = useSignalStore((state) => state.currentSignal)
   const streamStatus = useSignalStore((state) => state.streamStatus)
+  const resetSignal = useSignalStore((state) => state.resetSignal)
 
   const currentSignal = realSignal
   const color = signalColor(currentSignal.signal)
@@ -242,12 +243,13 @@ export default function OverlayApp() {
 
   useEffect(() => {
     document.body.classList.add('overlay-mode')
+    resetSignal?.()
     return () => {
       document.body.classList.remove('overlay-mode')
       window.clearTimeout(clickThroughTimer.current)
       window.neuroTrade?.setClickThrough?.(false)
     }
-  }, [])
+  }, [resetSignal])
 
   useEffect(() => {
     window.neuroTrade?.setOverlayCompact?.(compact)
@@ -335,6 +337,7 @@ export default function OverlayApp() {
   async function startReading() {
     setBusy(true)
     setMessage('ARMING')
+    resetSignal?.()
     try {
       if (window.neuroTrade?.startLiveReading) {
         await window.neuroTrade.startLiveReading()

@@ -283,6 +283,12 @@ export const useSignalStore = create((set) => ({
     }),
   setIndicators: (indicators) => set({ indicators: { ...indicatorSeed, ...indicators } }),
   setStreamStatus: (streamStatus) => set({ streamStatus }),
+  resetSignal: () => set({
+    currentSignal: { ...signalSeed },
+    indicators: { ...indicatorSeed },
+    signalHistory: [],
+    lastStreamMessage: null,
+  }),
   addSignalTick: (signalTick) =>
     set((state) => {
       const nextSignal = { ...state.currentSignal, ...signalTick }

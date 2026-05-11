@@ -284,6 +284,9 @@ function createOverlayWindow() {
   })
 
   overlayWindow.setAlwaysOnTop(true, 'screen-saver')
+  if (typeof overlayWindow.setContentProtection === 'function') {
+    overlayWindow.setContentProtection(true)
+  }
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   overlayWindow.setFullScreenable(false)
 

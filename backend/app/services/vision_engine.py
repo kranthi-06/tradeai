@@ -88,6 +88,29 @@ SYMBOL_STOPWORDS = {
     "CHART",
 }
 
+OVERLAY_OCR_MARKERS = {
+    "GHOST",
+    "VISION",
+    "CONNECTED",
+    "PAUSE",
+    "SCREEN",
+    "SCANNING",
+    "REASONING",
+}
+
+ASSET_NAME_SYMBOLS = (
+    ("BITCOIN OTC", "BITCOIN OTC"),
+    ("BITCOIN OT", "BITCOIN OTC"),
+    ("BITCOIN", "BTC/USD"),
+    ("ETHEREUM OTC", "ETHEREUM OTC"),
+    ("ETHEREUM", "ETH/USD"),
+    ("LITECOIN", "LTC/USD"),
+    ("DOGECOIN", "DOGE/USD"),
+    ("SOLANA", "SOL/USD"),
+    ("GOLD", "GOLD"),
+    ("SILVER", "SILVER"),
+)
+
 
 def _module_available(module_name: str) -> bool:
     return importlib.util.find_spec(module_name) is not None
@@ -1270,6 +1293,9 @@ class ChartVisionEngine:
                             })
 
             text = " ".join(text_parts)
+            tokens = self._remove_overlay_ocr_tokens(tokens, w, h)
+            text = " ".join([title] + [token["text"] for token in tokens])
+            price_labels = self._remove_overlay_price_labels(price_labels, tokens)
             return {
                 "symbol": self._extract_pair_from_text(text),
                 "timeframe": self._extract_timeframe_from_text(text),
@@ -1281,6 +1307,39 @@ class ChartVisionEngine:
             }
         except Exception:
             return empty
+
+    def _remove_overlay_ocr_tokens(self, tokens: List[Dict], width: int, height: int) -> List[Dict]:
+        marker_tokens = [
+            token for token in tokens
+            if str(token.get("text") or "").upper().strip(" .:/_-") in OVERLAY_OCR_MARKERS
+        ]
+        if not marker_tokens:
+            return tokens
+
+        left = max(0, min(int(token.get("x", 0)) for token in marker_tokens) - 120)
+        top = max(0, min(int(token.get("y", 0)) for token in marker_tokens) - 80)
+        right = min(width, max(int(token.get("x", 0)) + int(token.get("width", 0)) for token in marker_tokens) + 520)
+        bottom = min(height, max(int(token.get("y", 0)) + int(token.get("height", 0)) for token in marker_tokens) + 460)
+
+        def outside_overlay(token: Dict) -> bool:
+            center_x = int(token.get("x", 0)) + int(token.get("width", 0)) // 2
+            center_y = int(token.get("y", 0)) + int(token.get("height", 0)) // 2
+            return not (left <= center_x <= right and top <= center_y <= bottom)
+
+        return [token for token in tokens if outside_overlay(token)]
+
+    @staticmethod
+    def _remove_overlay_price_labels(price_labels: List[Dict], tokens: List[Dict]) -> List[Dict]:
+        if not price_labels:
+            return []
+        token_positions = {
+            (int(token.get("x", 0)), int(token.get("y", 0)), str(token.get("text") or ""))
+            for token in tokens
+        }
+        return [
+            label for label in price_labels
+            if any(str(label.get("text") or "") == text and abs(int(label.get("x", 0)) - x) <= 2 for x, _y, text in token_positions)
+        ]
 
     @staticmethod
     def _number_token(value: str) -> Optional[float]:
@@ -1302,6 +1361,15 @@ class ChartVisionEngine:
         atr = vision.get("atr")
         support = vision.get("support_levels") or []
         resistance = vision.get("resistance_levels") or []
+        source_debug = vision.get("source_debug") or {}
+        source_title = source_debug.get("captured_window_title") or source_debug.get("active_window_title") or ""
+        source_info = {
+            "title": source_title,
+            "process_name": source_debug.get("captured_process_name"),
+            "class_name": source_debug.get("captured_class_name"),
+        }
+        visible_trading_source = self._looks_like_trading_window(source_info)
+        min_required_candles = 3 if visible_trading_source else 5
 
         indicators = {
             "trend_direction": trend_direction.upper() if trend_direction != "sideways" else "SIDEWAYS",
@@ -1312,7 +1380,7 @@ class ChartVisionEngine:
             "candle_count": candle_count,
         }
 
-        if not vision.get("chart_detected") or candle_count < 5:
+        if not vision.get("chart_detected") or candle_count < min_required_candles:
             return {}, indicators
 
         buy_score = 50.0 + (color_bias * 24.0)
@@ -1459,6 +1527,10 @@ class ChartVisionEngine:
             quote = pair_match.group(2)
             if base not in SYMBOL_STOPWORDS and base != quote:
                 return f"{base}/{quote}"
+
+        for phrase, symbol in ASSET_NAME_SYMBOLS:
+            if phrase in normalized:
+                return symbol
 
         stock_match = _re.search(r"\b(RELIANCE|TCS|INFY|HDFCBANK|ICICIBANK|WIPRO|SBIN|BHARTIARTL|NIFTY|BANKNIFTY|TATAMOTORS|ITC|HINDUNILVR|BAJFINANCE)\b", normalized)
         if stock_match:
