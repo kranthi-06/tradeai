@@ -205,6 +205,61 @@
 }
 
 /* ─── Body ─── */
+.ov-source-debug {
+  margin: 0 12px 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.018);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.ov-source-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: #a6b3c6;
+  font-size: 9px;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+
+.ov-source-title svg {
+  color: #00f0ff;
+  flex-shrink: 0;
+}
+
+.ov-source-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-source-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  color: #66748a;
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.ov-source-grid span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-source-grid svg {
+  color: #00f0ff;
+  flex-shrink: 0;
+}
+
 .ov-body {
   padding: 0 12px;
   overflow: hidden;
@@ -787,21 +842,4 @@
     transform: scaleY(1);
     opacity: 0.8;
   }
-}
-
-/* ─── Demo Badge ─── */
-.ov-demo-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border-radius: 3px;
-  font-size: 7px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  color: #8b5cf6;
-  background: rgba(139, 92, 246, 0.1);
-  border: 1px solid rgba(139, 92, 246, 0.25);
-  font-family: 'JetBrains Mono', monospace;
-  margin-left: 6px;
 }

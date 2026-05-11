@@ -19,12 +19,12 @@ async def _publish_vision_frame(payload: Dict):
 
     vision_data = payload.get("vision", {})
     detected_sym = vision_data.get("detected_symbol") or vision_data.get("active_symbol")
-    symbol = detected_sym or payload.get("symbol", "RELIANCE.NS")
+    symbol = detected_sym or payload.get("symbol")
     signal_payload = {
         "type": "signal_update",
         "source": "vision_stream",
         "symbol": symbol,
-        "timeframe": payload.get("timeframe", "1m"),
+        "timeframe": payload.get("timeframe"),
         "timestamp": payload.get("timestamp"),
         "signal_payload": payload.get("signal_payload", {}),
         "signal": payload.get("signal", {}),
@@ -45,12 +45,14 @@ vision_engine.set_stream_publisher(_publish_vision_frame)
 
 
 class LiveReadingRequest(BaseModel):
-    mode: str = "screen"
+    mode: str = "active_window"
     monitor: int = 1
     region: Optional[Dict] = None
-    stream_interval_seconds: float = 1.0
-    symbol: str = "RELIANCE.NS"
-    timeframe: str = "1m"
+    stream_interval_seconds: float = 0.25
+    symbol: Optional[str] = None
+    timeframe: Optional[str] = None
+    ocr_interval_frames: int = 2
+    yolo_interval_frames: int = 3
 
 
 @router.get("/status")

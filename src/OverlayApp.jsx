@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   AlertTriangle,
@@ -17,12 +17,10 @@ import {
   Play,
   Radar,
   Shield,
-  Square,
   Target,
   Timer,
   TrendingDown,
   TrendingUp,
-  Wallet,
   X,
   Zap,
 } from 'lucide-react'
@@ -30,35 +28,6 @@ import { useLiveSignalStream } from './hooks/useLiveSignalStream'
 import { apiRequest } from './services/api'
 import { useSignalStore } from './store'
 import { isNumber } from './components/LiveDataStates'
-
-/* ─────────── Demo Signal for Preview ─────────── */
-const DEMO_SIGNAL = {
-  signal: 'BUY',
-  confidence: 82,
-  trend: 'BULLISH',
-  trendStrength: 74,
-  reasons: [
-    'Bullish Engulfing detected by chart vision',
-    'MACD histogram is positive, confirming bullish momentum',
-    'RSI at 42.3 indicates oversold recovery zone',
-    'Trend direction is UP with strong volume confirmation',
-  ],
-  riskLevel: 'MODERATE',
-  stopLoss: 2438.50,
-  takeProfit: 2612.80,
-  entryPrice: 2528.15,
-  support: [2438.50, 2395.20],
-  resistance: [2612.80, 2680.00],
-  breakoutAlert: 'Bullish breakout pressure',
-  candlePatterns: ['Bullish Engulfing', 'Higher Low', 'Breakout Zone', 'RSI Recovery'],
-  momentumStrength: 68,
-  buyScore: 78,
-  sellScore: 22,
-  symbol: 'BTCUSDT',
-  detectedSymbol: 'BTCUSDT',
-  source: 'demo',
-  updatedAt: new Date().toISOString(),
-}
 
 /* ─────────── Helpers ─────────── */
 function signalColor(signal) {
@@ -84,35 +53,34 @@ function riskLabel(risk) {
   return '-'
 }
 
-function estimateTradeDuration(signal) {
-  const confidence = signal.confidence || 50
-  const momentum = signal.momentumStrength || 50
-  const trend = String(signal.trendStrength || 50)
-  const trendNum = parseFloat(trend) || 50
-
-  if (confidence >= 85 && momentum >= 70) return { label: '30 Seconds', seconds: 30 }
-  if (confidence >= 78 && trendNum >= 65) return { label: '1 Minute', seconds: 60 }
-  if (confidence >= 65 && momentum >= 55) return { label: '2 Minutes', seconds: 120 }
-  if (confidence >= 55) return { label: '5 Minutes', seconds: 300 }
-  if (confidence >= 45) return { label: '15 Minutes', seconds: 900 }
-  return { label: '30 Minutes', seconds: 1800 }
-}
-
-function estimateSafeAmount(confidence, riskLevel) {
-  const r = String(riskLevel).toUpperCase()
-  if (r === 'LOW' && confidence >= 80) return { percent: '3-5%', range: 'Rs 150 - Rs 250' }
-  if (r === 'LOW') return { percent: '2-4%', range: 'Rs 100 - Rs 200' }
-  if (r === 'MODERATE' || r === 'MEDIUM') return { percent: '1-2%', range: 'Rs 50 - Rs 100' }
-  if (r === 'HIGH') return { percent: '0.5-1%', range: 'Rs 25 - Rs 50' }
-  return { percent: '1-2%', range: 'Rs 50 - Rs 100' }
-}
-
 function signalStrength(signal) {
   const c = signal.confidence || 0
   if (c >= 85) return 'STRONG'
   if (c >= 70) return 'MODERATE'
   if (c >= 55) return 'WEAK'
   return 'NEUTRAL'
+}
+
+function formatTimestamp(value) {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '-'
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
+function formatNumber(value, digits = 1) {
+  return isNumber(value) ? value.toFixed(digits) : '-'
+}
+
+function formatLevel(value) {
+  if (!isNumber(value)) return '-'
+  if (Math.abs(value) >= 1000) return value.toLocaleString(undefined, { maximumFractionDigits: 2 })
+  return value.toFixed(value < 10 ? 4 : 2)
+}
+
+function compactTitle(value) {
+  if (!value) return 'No trading window'
+  return String(value).replace(/\s+/g, ' ').trim()
 }
 
 /* ─────────── SemiCircular Gauge ─────────── */
@@ -229,24 +197,45 @@ function IdleScanner() {
 }
 
 /* ─────────── Main Overlay App ─────────── */
+function SourceDebug({ signal }) {
+  const title = compactTitle(signal.capturedWindowTitle || signal.activeWindowTitle)
+  const monitor = signal.monitorSource || '-'
+  const fps = isNumber(signal.captureFps) ? `${signal.captureFps.toFixed(1)} FPS` : '-'
+  const processedAt = formatTimestamp(signal.lastProcessedFrameTimestamp || signal.updatedAt)
+  const region = signal.chartArea
+    ? `${Math.round(signal.chartArea.width || 0)}x${Math.round(signal.chartArea.height || 0)}`
+    : '-'
+
+  return (
+    <div className="ov-source-debug">
+      <div className="ov-source-title" title={title}>
+        <Eye size={10} />
+        <span>{title}</span>
+      </div>
+      <div className="ov-source-grid">
+        <span><Radar size={9} /> {monitor}</span>
+        <span><Gauge size={9} /> {fps}</span>
+        <span><Clock size={9} /> {processedAt}</span>
+        <span><Target size={9} /> ROI {region}</span>
+      </div>
+    </div>
+  )
+}
+
 export default function OverlayApp() {
   const [isReading, setIsReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('READY')
   const [compact, setCompact] = useState(true)
   const [scanCount, setScanCount] = useState(0)
-  const [useDemo, setUseDemo] = useState(false)
   const [clickThrough, setClickThrough] = useState(false)
   const scanInterval = useRef(null)
   const clickThroughTimer = useRef(null)
 
   const realSignal = useSignalStore((state) => state.currentSignal)
-  const indicators = useSignalStore((state) => state.indicators)
   const streamStatus = useSignalStore((state) => state.streamStatus)
 
-  // Use demo data when backend is offline and no real signal exists
-  const hasRealSignal = Boolean(realSignal.signal) || isNumber(realSignal.confidence)
-  const currentSignal = (!hasRealSignal && useDemo) ? DEMO_SIGNAL : realSignal
+  const currentSignal = realSignal
   const color = signalColor(currentSignal.signal)
 
   useLiveSignalStream('vision', isReading)
@@ -281,7 +270,6 @@ export default function OverlayApp() {
     const unsubscribe = window.neuroTrade?.onLiveReadingState?.((payload) => {
       setIsReading(Boolean(payload?.isReading))
       setMessage(payload?.isReading ? 'LIVE' : 'PAUSED')
-      if (payload?.isReading) setUseDemo(false)
     })
 
     return () => {
@@ -292,21 +280,16 @@ export default function OverlayApp() {
 
   // Scan counter
   useEffect(() => {
-    if (isReading || useDemo) {
+    if (isReading) {
       scanInterval.current = setInterval(() => setScanCount((c) => c + 1), 1200)
     } else {
       clearInterval(scanInterval.current)
     }
     return () => clearInterval(scanInterval.current)
-  }, [isReading, useDemo])
+  }, [isReading])
 
   const hasSignal = Boolean(currentSignal.signal) || isNumber(currentSignal.confidence)
 
-  const tradeDuration = useMemo(() => estimateTradeDuration(currentSignal), [currentSignal])
-  const betAnalysis = useMemo(
-    () => estimateSafeAmount(currentSignal.confidence || 0, currentSignal.riskLevel),
-    [currentSignal.confidence, currentSignal.riskLevel]
-  )
   const strength = useMemo(() => signalStrength(currentSignal), [currentSignal])
 
   const buyConf = useMemo(() => {
@@ -334,15 +317,16 @@ export default function OverlayApp() {
   const detectedPair = useMemo(() => {
     if (currentSignal.detectedSymbol) return currentSignal.detectedSymbol
     if (currentSignal.symbol) return currentSignal.symbol
-    return 'RELIANCE.NS'
+    return null
   }, [currentSignal])
 
   const trendLabel = useMemo(() => {
     const t = currentSignal.trend
     if (t === 'BULLISH') return 'Bullish Momentum Detected'
     if (t === 'BEARISH') return 'Bearish Reversal Detected'
-    return 'Analyzing Market Structure...'
-  }, [currentSignal.trend])
+    if (currentSignal.chartDetected) return 'Chart detected, extracting signal...'
+    return 'Waiting for realtime screen frame...'
+  }, [currentSignal.trend, currentSignal.chartDetected])
 
   const patterns = useMemo(() => {
     return (currentSignal.candlePatterns || []).slice(0, 4)
@@ -357,7 +341,7 @@ export default function OverlayApp() {
       } else {
         await apiRequest('/api/v1/vision/start', {
           method: 'POST',
-          body: JSON.stringify({ mode: 'screen' }),
+          body: JSON.stringify({ mode: 'active_window', stream_interval_seconds: 0.25 }),
         })
       }
       setIsReading(true)
@@ -419,7 +403,6 @@ export default function OverlayApp() {
             <div className="ov-brand-text">
               <span className="ov-brand-title">
                 GHOST VISION AI
-                {useDemo && <span className="ov-demo-badge">PREVIEW</span>}
               </span>
               <div className="ov-status-row">
                 <span className={`ov-status-dot ${isReading ? 'active' : 'idle'}`} />
@@ -490,6 +473,8 @@ export default function OverlayApp() {
         </div>
 
         {/* ═══ BODY ═══ */}
+        <SourceDebug signal={currentSignal} />
+
         <AnimatePresence mode="wait">
           {!compact && (
             <motion.div
@@ -503,9 +488,9 @@ export default function OverlayApp() {
               {/* ─── DETECTED PAIR ─── */}
               <div className="ov-pair-section">
                 <div className="ov-pair-info">
-                  <span className="ov-pair-name">{detectedPair.replace('.NS', '').replace('.BO', '')}</span>
+                  <span className="ov-pair-name">{detectedPair ? detectedPair.replace('.NS', '').replace('.BO', '') : 'NO CHART'}</span>
                   <span className="ov-pair-trend" style={{ color }}>
-                    {hasSignal ? trendLabel : 'Waiting for screen data...'}
+                    {trendLabel}
                   </span>
                 </div>
                 {hasSignal && <RiskBadge risk={currentSignal.riskLevel} />}
@@ -571,21 +556,19 @@ export default function OverlayApp() {
                       <Timer size={12} />
                     </div>
                     <div>
-                      <span className="ov-metric-label">TRADE DURATION</span>
-                      <span className="ov-metric-value">{tradeDuration.label}</span>
-                      {currentSignal.detectedTimeframe && <span className="ov-metric-sub">TF {currentSignal.detectedTimeframe}</span>}
+                      <span className="ov-metric-label">TIMEFRAME</span>
+                      <span className="ov-metric-value">{currentSignal.detectedTimeframe || '-'}</span>
+                      <span className="ov-metric-sub">OCR extracted</span>
                     </div>
                   </div>
                   <div className="ov-metric-card">
-                    <div className="ov-metric-icon wallet">
-                      <Wallet size={12} />
+                    <div className="ov-metric-icon">
+                      <Gauge size={12} />
                     </div>
                     <div>
-                      <span className="ov-metric-label">SAFE ENTRY</span>
-                      <span className="ov-metric-value">{betAnalysis.percent} of wallet</span>
-                      <span className="ov-metric-sub">
-                        {currentSignal.detectedAmount ? `Seen ${currentSignal.detectedAmount} / ` : ''}{betAnalysis.range}
-                      </span>
+                      <span className="ov-metric-label">CAPTURE FPS</span>
+                      <span className="ov-metric-value">{formatNumber(currentSignal.captureFps, 1)}</span>
+                      <span className="ov-metric-sub">{formatNumber(currentSignal.processingLatencyMs, 0)} ms inference</span>
                     </div>
                   </div>
                 </div>
@@ -609,21 +592,13 @@ export default function OverlayApp() {
                   <TechMetric
                     icon={Shield}
                     label="Support"
-                    value={
-                      (currentSignal.support?.[0] || currentSignal.stopLoss)
-                        ? `Rs ${Number(currentSignal.support?.[0] || currentSignal.stopLoss).toFixed(1)}`
-                        : '-'
-                    }
+                    value={formatLevel(currentSignal.support?.[0] || currentSignal.stopLoss)}
                     color="#10b981"
                   />
                   <TechMetric
                     icon={Target}
                     label="Resistance"
-                    value={
-                      (currentSignal.resistance?.[0] || currentSignal.takeProfit)
-                        ? `Rs ${Number(currentSignal.resistance?.[0] || currentSignal.takeProfit).toFixed(1)}`
-                        : '-'
-                    }
+                    value={formatLevel(currentSignal.resistance?.[0] || currentSignal.takeProfit)}
                     color="#ec4899"
                   />
                 </div>

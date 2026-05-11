@@ -33,6 +33,7 @@ export function normalizeSignalPayload(payload = {}) {
   const source = payload.analysis || payload.signal_payload || payload.signal || payload
   const rawSignal = typeof source === 'string' ? { signal: source } : source || {}
   const vision = payload.vision || {}
+  const sourceDebug = vision.source_debug || payload.source_debug || {}
 
   return {
     signal: rawSignal.signal || null,
@@ -44,8 +45,8 @@ export function normalizeSignalPayload(payload = {}) {
     entryPrice: numberOr(rawSignal.entryPrice ?? rawSignal.entry_price),
     stopLoss: numberOr(rawSignal.stopLoss ?? rawSignal.stop_loss),
     takeProfit: numberOr(rawSignal.takeProfit ?? rawSignal.take_profit),
-    support: Array.isArray(rawSignal.support) ? rawSignal.support : rawSignal.support_levels || [],
-    resistance: Array.isArray(rawSignal.resistance) ? rawSignal.resistance : rawSignal.resistance_levels || [],
+    support: Array.isArray(rawSignal.support) ? rawSignal.support : rawSignal.support_levels || vision.support_levels || [],
+    resistance: Array.isArray(rawSignal.resistance) ? rawSignal.resistance : rawSignal.resistance_levels || vision.resistance_levels || [],
     breakoutAlert: rawSignal.breakoutAlert || rawSignal.breakout_alert || null,
     candlePatterns: rawSignal.candlePatterns || rawSignal.candle_patterns || rawSignal.patterns || vision.patterns || [],
     momentumStrength: numberOr(rawSignal.momentumStrength ?? rawSignal.momentum_strength),
@@ -57,6 +58,19 @@ export function normalizeSignalPayload(payload = {}) {
     detectedSymbol: vision.detected_symbol || vision.active_symbol || null,
     detectedAmount: vision.detected_amount || null,
     detectedTimeframe: vision.timeframe || payload.timeframe || null,
+    chartDetected: Boolean(vision.chart_detected),
+    chartArea: vision.chart_area || null,
+    chartAreaConfidence: numberOr(vision.chart_area?.confidence),
+    candleCount: numberOr(vision.candle_count ?? vision.candles?.count),
+    activeWindowTitle: sourceDebug.active_window_title || null,
+    capturedWindowTitle: sourceDebug.captured_window_title || null,
+    monitorSource: sourceDebug.monitor_source || null,
+    sourceKind: sourceDebug.source_kind || null,
+    captureFps: numberOr(sourceDebug.capture_fps),
+    processingLatencyMs: numberOr(sourceDebug.processing_latency_ms),
+    lastFrameTimestamp: sourceDebug.last_frame_timestamp || null,
+    lastProcessedFrameTimestamp: sourceDebug.last_processed_frame_timestamp || payload.timestamp || null,
+    sourceDebug,
     source: payload.source || rawSignal.source || 'stream',
     updatedAt: payload.timestamp || rawSignal.updatedAt || rawSignal.updated_at || new Date().toISOString(),
   }

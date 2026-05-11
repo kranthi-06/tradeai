@@ -27,7 +27,7 @@ export default function GhostVisionAssistant() {
     const running = status?.running || status?.active
     const next = running
       ? await stopVisionReading()
-      : await startVisionReading({ mode: 'screen', symbol: 'RELIANCE.NS', timeframe: '1m', stream_interval_seconds: 1 })
+      : await startVisionReading({ mode: 'active_window', stream_interval_seconds: 0.25, ocr_interval_frames: 2, yolo_interval_frames: 3 })
     const fresh = await fetchVisionStatus()
     setStatus(fresh || next)
     setBusy(false)

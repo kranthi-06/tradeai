@@ -5,7 +5,7 @@ const path = require('path')
 
 const PROTOCOL = 'neurotrade'
 const OVERLAY_SEARCH = 'overlay=1'
-const OVERLAY_COMPACT_BOUNDS = { width: 390, height: 168 }
+const OVERLAY_COMPACT_BOUNDS = { width: 390, height: 206 }
 const OVERLAY_EXPANDED_BOUNDS = { width: 410, height: 720 }
 
 const isDev = !app.isPackaged && process.env.ELECTRON_RENDERER !== 'file'
@@ -58,8 +58,11 @@ if (!gotSingleInstanceLock) {
       }
 
       if (overlayWindow && !overlayWindow.isDestroyed()) {
-        overlayWindow.show()
-        overlayWindow.focus()
+        if (typeof overlayWindow.showInactive === 'function') {
+          overlayWindow.showInactive()
+        } else {
+          overlayWindow.show()
+        }
       } else {
         focusMainWindow()
       }
@@ -240,8 +243,11 @@ function createOverlayWindow() {
     if (overlayWindow.isMinimized()) {
       overlayWindow.restore()
     }
-    overlayWindow.show()
-    overlayWindow.focus()
+    if (typeof overlayWindow.showInactive === 'function') {
+      overlayWindow.showInactive()
+    } else {
+      overlayWindow.show()
+    }
     overlayWindow.setAlwaysOnTop(true, 'screen-saver')
     return overlayWindow
   }
@@ -282,8 +288,11 @@ function createOverlayWindow() {
   overlayWindow.setFullScreenable(false)
 
   overlayWindow.once('ready-to-show', () => {
-    overlayWindow?.show()
-    overlayWindow?.focus()
+    if (typeof overlayWindow?.showInactive === 'function') {
+      overlayWindow.showInactive()
+    } else {
+      overlayWindow?.show()
+    }
   })
   overlayWindow.on('closed', () => {
     overlayWindow = null
@@ -433,9 +442,11 @@ async function startLiveVisionReading() {
   const status = await backendRequest('/api/v1/vision/start', {
     method: 'POST',
     body: JSON.stringify({
-      mode: 'screen',
+      mode: 'active_window',
       monitor: 1,
-      stream_interval_seconds: 1,
+      stream_interval_seconds: 0.25,
+      ocr_interval_frames: 2,
+      yolo_interval_frames: 3,
     }),
   })
   broadcastReadingState(true, status)
