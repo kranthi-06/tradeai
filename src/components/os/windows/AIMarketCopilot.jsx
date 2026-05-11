@@ -5,7 +5,7 @@ import { sendAIChat } from '../../../services/api'
 
 const WELCOME_MSG = {
   role: 'assistant',
-  content: 'I use only the live workspace context available right now: detected screen symbols, vision signals, sentiment, and news. Ask about the active chart, current risk, visible momentum, or the latest detected signal.',
+  content: 'I use the live market workspace context available right now: online quotes, AI signals, sentiment, opportunities, and news. Ask about a symbol, current risk, momentum, or the latest market signal.',
 }
 
 export default function AIMarketCopilot() {
@@ -39,7 +39,7 @@ export default function AIMarketCopilot() {
     } catch {
       setMessages(prev => [...prev, {
         role: 'assistant',
-        content: 'Connection to the AI engine is not available yet. Live screen and market context will appear here once the backend is connected.',
+        content: 'Connection to the AI engine is not available yet. Live market context will appear here once the backend is connected.',
       }])
     } finally {
       setLoading(false)
@@ -47,10 +47,10 @@ export default function AIMarketCopilot() {
   }
 
   const quickPrompts = [
-    'Explain the active chart',
+    'Explain RELIANCE risk',
     'Summarize current risk',
-    'What signal is visible now?',
-    'Show latest live context',
+    'What signal is strongest?',
+    'Show latest market context',
   ]
 
   return (
@@ -112,7 +112,7 @@ export default function AIMarketCopilot() {
           ref={inputRef}
           value={input}
           onChange={e => setInput(e.target.value)}
-          placeholder="Ask about the active chart or live signal..."
+          placeholder="Ask about a stock, opportunity, or live signal..."
           disabled={loading}
         />
         <button type="submit" title="Send" disabled={loading || !input.trim()}>

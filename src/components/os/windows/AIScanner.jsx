@@ -46,20 +46,22 @@ function riskLabel(value) {
 }
 
 function opportunityFromVision(signal) {
+  const desktopVisionAvailable = typeof window !== 'undefined' && Boolean(window.neuroTrade)
+  if (!desktopVisionAvailable) return null
   const symbol = signal.detectedSymbol || signal.symbol
   const hasVision = signal?.source !== 'initializing' && (signal.chartDetected || signal.signal || isNumber(signal.confidence))
   if (!hasVision) return null
   const pattern = signal.candlePatterns?.[0] || signal.breakoutAlert || signal.signal || 'Visible chart scan'
   return {
     id: `vision-${signal.updatedAt || signal.lastProcessedFrameTimestamp || 'live'}`,
-    symbol: symbol || 'ACTIVE SCREEN',
+    symbol: symbol || 'LIVE CHART',
     pattern,
     type: inferType(pattern),
     confidence: numberOr(signal.confidence, 0),
     risk: riskLabel(signal.riskLevel),
     price: formatPrice(signal.entryPrice),
     change: 0,
-    reasoning: signal.reasons?.[0] || signal.aiExplanation || `${signal.candleCount || 0} visible candles detected from the active screen.`,
+    reasoning: signal.reasons?.[0] || signal.aiExplanation || `${signal.candleCount || 0} visible candles detected from the active chart.`,
     indicators: {
       trend: signal.trend || 'Pending',
       candles: signal.candleCount ?? '--',
@@ -215,7 +217,7 @@ export default function AIScanner() {
   }, [fetchOpportunities])
 
   const handleOpenChart = (signal) => {
-    if (signal.symbol === 'ACTIVE SCREEN') return
+    if (signal.symbol === 'LIVE CHART') return
     spawnWindow('chart', { symbol: signal.symbol })
   }
 
@@ -273,7 +275,7 @@ export default function AIScanner() {
                   <div className="scanner-direction-icon"><Eye size={16} /></div>
                   <div>
                     <h4>NO LIVE SCANS</h4>
-                    <span className="scanner-price mono">Waiting for backend data</span>
+                    <span className="scanner-price mono">Waiting for online opportunity data</span>
                   </div>
                 </div>
               </div>

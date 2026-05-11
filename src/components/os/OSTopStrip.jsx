@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Command, LayoutTemplate, Palette, Save, SunMoon, Wifi, WifiOff, Gauge, Cpu, Clock, MonitorUp } from 'lucide-react'
-import { useMarketStore, useOSStore, useSignalStore, useUIStore } from '../../store'
+import { useMarketStore, useOSStore, useUIStore } from '../../store'
 import ThemePalette from './ThemePalette'
 
 const formatPrice = (p) => p != null ? Number(p).toFixed(2) : null
 const formatPercent = (p) => p != null ? `${Number(p) > 0 ? '+' : ''}${Number(p).toFixed(2)}%` : null
-const OVERLAY_DEEP_LINK = 'neurotrade://overlay'
-const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)
+const isDesktopRuntime = () => typeof window !== 'undefined' && Boolean(window.neuroTrade?.openOverlay)
 
 function TickerPrint({ stock }) {
   const previous = useRef(stock.price)
@@ -38,7 +37,6 @@ function TickerPrint({ stock }) {
 export default function OSTopStrip() {
   const { watchlist } = useMarketStore()
   const { backendConnected } = useUIStore()
-  const currentSignal = useSignalStore((state) => state.currentSignal)
   const {
     setCommandPaletteOpen,
     cycleTheme,
@@ -57,19 +55,9 @@ export default function OSTopStrip() {
     return () => clearInterval(clockInterval)
   }, [])
 
-  const visionSymbol = currentSignal.detectedSymbol || currentSignal.symbol
-  const liveVisionSymbols = visionSymbol
-    ? [{
-        symbol: visionSymbol,
-        name: currentSignal.capturedWindowTitle || 'Active screen',
-        price: currentSignal.entryPrice,
-        change: null,
-      }]
-    : []
-  const symbols = watchlist.length > 0 ? watchlist : liveVisionSymbols
+  const symbols = watchlist
   const loop = symbols.length > 0 ? [...symbols, ...symbols, ...symbols] : []
   const presets = useMemo(() => Object.values(workspacePresets), [workspacePresets])
-  const latency = isNumber(currentSignal.processingLatencyMs) ? `${currentSignal.processingLatencyMs.toFixed(0)}ms` : '--ms'
 
   const handleExportWorkspace = () => {
     const blob = new Blob([exportWorkspaceBundle()], { type: 'application/json' })
@@ -82,12 +70,7 @@ export default function OSTopStrip() {
   }
 
   const launchAIOverlay = () => {
-    if (window.neuroTrade?.openOverlay) {
-      window.neuroTrade.openOverlay()
-      return
-    }
-
-    window.location.href = OVERLAY_DEEP_LINK
+    window.neuroTrade?.openOverlay?.()
   }
 
   return (
@@ -105,18 +88,18 @@ export default function OSTopStrip() {
               ? loop.map((stock, index) => (
                   <TickerPrint key={`${stock.symbol}-${index}`} stock={stock} />
                 ))
-              : <span className="mono ticker-symbol">WAITING FOR LIVE SYMBOL</span>}
+              : <span className="mono ticker-symbol">SYNCING ONLINE MARKET DATA</span>}
           </div>
         </div>
 
         <div className="os-strip-metrics">
-          <div className="strip-metric" title="System Latency">
+          <div className="strip-metric" title="Market API">
             <Gauge size={11} />
-            <span className="mono text-good">{latency}</span>
+            <span className={`mono ${backendConnected ? 'text-good' : 'text-warning'}`}>{backendConnected ? 'ONLINE' : 'SYNC'}</span>
           </div>
-          <div className="strip-metric" title="AI Confidence">
+          <div className="strip-metric" title="Live Symbols">
             <Cpu size={11} />
-            <span className="mono text-accent">84%</span>
+            <span className="mono text-accent">{watchlist.length}</span>
           </div>
           <div className="strip-metric clock" title="Market Time">
             <Clock size={11} />
@@ -140,9 +123,11 @@ export default function OSTopStrip() {
         </div>
 
         <div className="command-actions">
-          <button className="btn-cmd overlay-launch" onClick={launchAIOverlay} title="Launch native AI overlay">
-            <MonitorUp size={12} /> <span>Launch AI Overlay</span>
-          </button>
+          {isDesktopRuntime() && (
+            <button className="btn-cmd overlay-launch" onClick={launchAIOverlay} title="Launch native AI overlay">
+              <MonitorUp size={12} /> <span>Launch AI Overlay</span>
+            </button>
+          )}
           <button className="btn-cmd" onClick={() => setThemeOpen(v => !v)}>
             <Palette size={12} /> <span>Themes</span>
           </button>

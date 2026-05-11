@@ -28,8 +28,7 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
 
     const connect = () => {
       if (shouldUseDemoStreamFallback()) {
-        setStreamStatus('error')
-        setBackendConnected(false)
+        setStreamStatus('http-polling')
         return
       }
 

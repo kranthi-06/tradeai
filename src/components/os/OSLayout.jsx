@@ -12,6 +12,10 @@ import CommandPalette from './CommandPalette'
 import SystemStatusLayer from './SystemStatusLayer'
 import { Terminal, Shield, Cpu, Activity, Zap } from 'lucide-react'
 
+function isDesktopRuntime() {
+  return typeof window !== 'undefined' && Boolean(window.neuroTrade)
+}
+
 // System Boot Sequence Overlay
 function BootSequence({ onComplete }) {
   const [step, setStep] = useState(0)
@@ -120,7 +124,7 @@ export default function OSLayout() {
             </main>
           </div>
 
-          <GhostVisionAssistant />
+          {isDesktopRuntime() && <GhostVisionAssistant />}
           <CommandPalette />
         </motion.div>
       )}

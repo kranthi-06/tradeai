@@ -53,8 +53,8 @@ function ConfidenceMeter({ value }) {
 export default function XAIModal({ signal, onClose }) {
   if (!signal) return null
 
-  const symbol = signal.detectedSymbol || signal.symbol || 'ACTIVE SCREEN'
-  const reasons = signal.reasons?.length ? signal.reasons : ['No live reasoning has been published for this frame yet.']
+  const symbol = signal.symbol || signal.detectedSymbol || 'LIVE SYMBOL'
+  const reasons = signal.reasons?.length ? signal.reasons : ['No live reasoning has been published for this signal yet.']
   const features = [
     { label: 'Vision Confidence', value: signal.confidence, color: '#3b82f6' },
     { label: 'Momentum', value: signal.momentumStrength || signal.trendStrength, color: '#22c55e' },
@@ -85,7 +85,7 @@ export default function XAIModal({ signal, onClose }) {
               <Brain size={20} className="text-neon-cyan" />
               <div>
                 <h2>EXPLAINABLE AI</h2>
-                <p className="mono">LIVE SCREEN REASONING</p>
+                <p className="mono">LIVE MARKET REASONING</p>
               </div>
             </div>
             <button className="xai-close" onClick={onClose}><X size={16} /></button>

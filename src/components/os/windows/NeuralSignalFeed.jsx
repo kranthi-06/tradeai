@@ -14,7 +14,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useLiveSignalStream } from '../../../hooks/useLiveSignalStream'
-import { useSignalStore } from '../../../store'
+import { useMarketStore, useSentimentStore, useSignalStore } from '../../../store'
 import { formatPrice, isNumber } from '../../LiveDataStates'
 
 const spring = { type: 'spring', stiffness: 280, damping: 28 }
@@ -26,7 +26,7 @@ const CATEGORY_DEFS = [
     pulse: 'Low Volatility',
     accent: 'cyan',
     icon: ShieldCheck,
-    filter: (stock) => stock.stability >= 78 && stock.volatility <= 34,
+    filter: (stock) => stock.stability >= 72 && stock.volatility <= 42,
     score: (stock) => stabilityScore(stock),
   },
   {
@@ -35,8 +35,8 @@ const CATEGORY_DEFS = [
     pulse: 'Breakout Velocity',
     accent: 'green',
     icon: Flame,
-    filter: (stock) => stock.momentum >= 55 || stock.volumeSpike >= 2,
-    score: (stock) => stock.momentum * 0.42 + stock.volumeSpike * 8 + stock.confidence * 0.28,
+    filter: (stock) => stock.momentum >= 55 || Math.abs(stock.changePercent) >= 1,
+    score: (stock) => stock.momentum * 0.42 + Math.abs(stock.changePercent) * 12 + stock.confidence * 0.28,
   },
   {
     id: 'low-risk',
@@ -44,7 +44,7 @@ const CATEGORY_DEFS = [
     pulse: 'Safer Entries',
     accent: 'blue',
     icon: Gauge,
-    filter: (stock) => stock.riskLevel === 'Low' && stock.confidence >= 78,
+    filter: (stock) => stock.riskLevel === 'Low' && stock.confidence >= 68,
     score: (stock) => stock.confidence * 0.38 + stock.stability * 0.4 + (100 - stock.volatility) * 0.22,
   },
   {
@@ -54,7 +54,7 @@ const CATEGORY_DEFS = [
     accent: 'orange',
     icon: Zap,
     filter: (stock) => stock.riskLevel === 'High' || stock.volatility >= 55,
-    score: (stock) => stock.confidence * 0.45 + stock.momentum * 0.35 + stock.volumeSpike * 7,
+    score: (stock) => stock.confidence * 0.45 + stock.momentum * 0.35 + Math.abs(stock.changePercent) * 9,
   },
   {
     id: 'continuation',
@@ -62,48 +62,57 @@ const CATEGORY_DEFS = [
     pulse: 'Trend Following',
     accent: 'purple',
     icon: TrendingUp,
-    filter: (stock) => stock.trend === 'BULLISH' && stock.confidence >= 74,
+    filter: (stock) => stock.trend === 'BULLISH' && stock.confidence >= 64,
     score: (stock) => continuationProbability(stock),
   },
   {
     id: 'flow',
     title: 'INSTITUTIONAL FLOW',
-    pulse: 'Visible Momentum',
+    pulse: 'Volume + Sentiment',
     accent: 'teal',
     icon: Waves,
-    filter: (stock) => stock.volumeSpike >= 1.6 || stock.momentum >= 55,
-    score: (stock) => stock.volumeSpike * 12 + stock.momentum * 0.42 + stock.stability * 0.2,
+    filter: (stock) => stock.volumeScore >= 55 || stock.sentimentScore >= 65,
+    score: (stock) => stock.volumeScore * 0.32 + stock.sentimentScore * 0.42 + stock.stability * 0.2,
   },
   {
     id: 'crypto',
     title: 'CRYPTO OPPORTUNITIES',
-    pulse: 'Detected Pair',
+    pulse: '24/7 Market',
     accent: 'violet',
     icon: Sparkles,
-    filter: (stock) => stock.symbol.includes('USDT') || stock.symbol.includes('/USD'),
+    filter: (stock) => stock.symbol.includes('USDT') || stock.symbol.includes('BTC') || stock.symbol.includes('ETH'),
     score: (stock) => stock.momentum * 0.38 + stock.confidence * 0.34 + stock.profitProbability * 0.28,
   },
   {
     id: 'scalping',
     title: 'SCALPING ZONE',
-    pulse: 'Low-Timeframe Speed',
+    pulse: 'Fast Movers',
     accent: 'red',
     icon: Activity,
-    filter: (stock) => ['1M', '3M', '5M', '15M', 'LIVE'].includes(stock.timeframe) && stock.momentum >= 50,
-    score: (stock) => stock.momentum * 0.5 + stock.volumeSpike * 9 + (100 - stock.volatility) * 0.12,
+    filter: (stock) => stock.momentum >= 62 && stock.volatility >= 35,
+    score: (stock) => stock.momentum * 0.5 + Math.abs(stock.changePercent) * 10 + (100 - stock.volatility) * 0.12,
   },
 ]
 
 function clamp(value, min = 0, max = 100) {
-  return Math.max(min, Math.min(max, value))
+  return Math.max(min, Math.min(max, Number(value) || 0))
+}
+
+function cleanSymbol(symbol = '') {
+  return String(symbol).replace('.NS', '').replace('.BO', '')
+}
+
+function numberOr(value, fallback = 0) {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : fallback
 }
 
 function stabilityScore(stock) {
-  return clamp(stock.confidence * 0.28 + stock.stability * 0.36 + (100 - stock.volatility) * 0.2 + stock.momentum * 0.16)
+  return clamp(stock.confidence * 0.28 + stock.stability * 0.36 + (100 - stock.volatility) * 0.2 + stock.sentimentScore * 0.16)
 }
 
 function continuationProbability(stock) {
-  return clamp(stock.confidence * 0.34 + stock.stability * 0.26 + stock.momentum * 0.22 + stock.profitProbability * 0.18)
+  return clamp(stock.confidence * 0.34 + stock.stability * 0.26 + stock.momentum * 0.22 + stock.sentimentScore * 0.18)
 }
 
 function riskClass(risk = '') {
@@ -113,62 +122,88 @@ function riskClass(risk = '') {
   return 'medium'
 }
 
-function normalizeRisk(value) {
-  const risk = String(value || 'Medium')
-  if (risk.toLowerCase().includes('low')) return 'Low'
-  if (risk.toLowerCase().includes('high')) return 'High'
+function riskFromChange(changePercent, confidence) {
+  if (Math.abs(changePercent) >= 2.4 || confidence < 58) return 'High'
+  if (Math.abs(changePercent) <= 0.8 && confidence >= 68) return 'Low'
   return 'Medium'
 }
 
-function normalizeLiveSignal(signal) {
-  const hasLiveFrame = signal?.source !== 'initializing' && (
-    signal?.signal ||
-    signal?.chartDetected ||
-    isNumber(signal?.confidence) ||
-    signal?.updatedAt
-  )
-  if (!hasLiveFrame) return null
+function stockFromQuote(stock) {
+  const symbol = stock.symbol || stock.fullSymbol
+  const price = numberOr(stock.price, null)
+  if (!symbol || !isNumber(price)) return null
 
-  const confidence = isNumber(signal.confidence) ? signal.confidence : 50
-  const riskLevel = normalizeRisk(signal.riskLevel)
-  const trend = signal.trend || (signal.signal === 'SELL' ? 'BEARISH' : signal.signal === 'BUY' ? 'BULLISH' : 'NEUTRAL')
-  const momentum = clamp(signal.momentumStrength ?? signal.trendStrength ?? confidence - 8)
-  const symbol = (signal.detectedSymbol || signal.symbol || 'ACTIVE SCREEN').replace('.NS', '').replace('.BO', '')
+  const changePercent = numberOr(stock.change_percent ?? stock.change)
+  const absChange = Math.abs(changePercent)
+  const confidence = clamp(stock.score ?? 58 + absChange * 9)
+  const momentum = clamp(45 + absChange * 14)
+  const volatility = clamp(20 + absChange * 16)
+  const riskLevel = stock.risk || riskFromChange(changePercent, confidence)
+  const trend = changePercent >= 0 ? 'BULLISH' : 'BEARISH'
 
   return {
-    symbol,
-    price: signal.entryPrice || 0,
+    symbol: cleanSymbol(symbol),
+    fullSymbol: symbol,
+    price,
+    confidence,
+    riskLevel,
+    trend,
+    profitProbability: clamp(confidence + (changePercent >= 0 ? 4 : -4)),
+    momentum,
+    volumeScore: clamp(numberOr(stock.volume, 0) > 0 ? 58 + Math.log10(numberOr(stock.volume, 1)) * 4 : momentum),
+    volatility,
+    stability: clamp(92 - volatility + confidence * 0.18),
+    sentimentScore: clamp(stock.sentiment === 'POSITIVE' ? 72 : stock.sentiment === 'CAUTIOUS' ? 52 : 58 + changePercent * 4),
+    changePercent,
+    timeframe: stock.timeframe || '1D',
+    reason: stock.aiAnalysis || stock.ai_analysis || `${cleanSymbol(symbol)} is ranked from live online quote movement, volume, and signal confidence.`,
+  }
+}
+
+function stockFromSignal(signal) {
+  if (signal?.source !== 'live-api' || (!signal.signal && !isNumber(signal.confidence))) return null
+  const symbol = signal.symbol || signal.detectedSymbol
+  const price = numberOr(signal.entryPrice, null)
+  if (!symbol || !isNumber(price)) return null
+
+  const confidence = clamp(signal.confidence)
+  const riskLevel = signal.riskLevel?.toLowerCase().includes('controlled') ? 'Low' : 'Medium'
+  const trend = signal.signal === 'SELL' ? 'BEARISH' : signal.signal === 'BUY' ? 'BULLISH' : 'NEUTRAL'
+
+  return {
+    symbol: cleanSymbol(symbol),
+    fullSymbol: symbol,
+    price,
     confidence,
     riskLevel,
     trend,
     profitProbability: clamp(confidence + (signal.signal === 'BUY' ? 6 : signal.signal === 'SELL' ? -6 : 0)),
-    momentum,
-    volumeSpike: signal.chartDetected ? 1.8 : 1,
-    volatility: riskLevel === 'High' ? 62 : riskLevel === 'Low' ? 24 : 40,
-    stability: riskLevel === 'Low' ? 86 : riskLevel === 'High' ? 48 : 68,
-    timeframe: (signal.detectedTimeframe || 'LIVE').toUpperCase(),
-    reason: signal.aiExplanation || signal.reasons?.[0] || 'Live screen-vision signal entered the ranking model.',
-    live: true,
+    momentum: clamp(signal.momentumStrength ?? signal.trendStrength ?? confidence - 8),
+    volumeScore: clamp(signal.trendStrength ?? confidence),
+    volatility: riskLevel === 'Low' ? 24 : 40,
+    stability: riskLevel === 'Low' ? 86 : 68,
+    sentimentScore: clamp(confidence - 2),
+    changePercent: 0,
+    timeframe: 'LIVE',
+    reason: signal.aiExplanation || signal.reasons?.[0] || 'Live market signal from online quote and technical indicators.',
   }
 }
 
-function buildRankedUniverse(currentSignal, signalHistory) {
-  const live = normalizeLiveSignal(currentSignal)
-  const history = signalHistory
-    .slice(-5)
-    .map((item) => normalizeLiveSignal({ ...item, updatedAt: item.updatedAt || item.time }))
-    .filter(Boolean)
+function buildRankedUniverse(currentSignal, signalHistory, watchlist, opportunities) {
+  const combined = [
+    stockFromSignal(currentSignal),
+    ...signalHistory.slice(-4).map((item) => stockFromSignal({ ...item, source: item.source || 'live-api' })),
+    ...opportunities.map(stockFromQuote),
+    ...watchlist.map(stockFromQuote),
+  ].filter(Boolean)
 
   const deduped = []
   const seen = new Set()
-  const combined = [...(live ? [live] : []), ...history]
-
   combined.forEach((stock) => {
-    if (seen.has(stock.symbol)) return
-    seen.add(stock.symbol)
+    if (seen.has(stock.fullSymbol)) return
+    seen.add(stock.fullSymbol)
     deduped.push(stock)
   })
-
   return deduped
 }
 
@@ -205,7 +240,7 @@ function OpportunityCard({ stock, accent }) {
       <header className="ai-card-head">
         <div>
           <strong>{stock.symbol}</strong>
-          <span>{stock.timeframe} AI window</span>
+          <span>{stock.timeframe} market window</span>
         </div>
         <div className={`trend-pill ${positive ? 'up' : 'down'}`}>
           <TrendingUp size={11} />
@@ -214,7 +249,7 @@ function OpportunityCard({ stock, accent }) {
       </header>
 
       <div className="ai-card-price-row">
-        <span className="ai-live-price">{formatPrice(stock.price) || 'Screen'}</span>
+        <span className="ai-live-price">{formatPrice(stock.price) || 'Live'}</span>
         <span className="ai-confidence">{Math.round(stock.confidence)}% AI</span>
       </div>
 
@@ -224,7 +259,7 @@ function OpportunityCard({ stock, accent }) {
         <span><ShieldCheck size={10} /> {stock.riskLevel}</span>
         <span><Gauge size={10} /> {Math.round(stock.profitProbability)}% profit</span>
         <span><BarChart3 size={10} /> {Math.round(stock.momentum)}% mom</span>
-        <span><Radio size={10} /> {stock.volumeSpike.toFixed(1)}x visual</span>
+        <span><Radio size={10} /> {stock.changePercent >= 0 ? '+' : ''}{stock.changePercent.toFixed(2)}%</span>
       </div>
 
       <p>{stock.reason}</p>
@@ -256,7 +291,7 @@ function CategoryRail({ category, stocks }) {
         </div>
         <div className="ai-market-pulse">
           <span />
-          Vision stream
+          Online market data
         </div>
       </div>
 
@@ -266,15 +301,15 @@ function CategoryRail({ category, stocks }) {
             <motion.article className={`ai-opportunity-card accent-${category.accent}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
               <header className="ai-card-head">
                 <div>
-                  <strong>WAITING</strong>
-                  <span>Live screen frame required</span>
+                  <strong>SYNCING</strong>
+                  <span>Waiting for qualifying live stocks</span>
                 </div>
               </header>
-              <p>No real signal has qualified for this category yet.</p>
+              <p>This category fills only when the online market scan returns matching live data.</p>
             </motion.article>
           )}
           {stocks.map((stock) => (
-            <OpportunityCard key={`${category.id}-${stock.symbol}`} stock={stock} accent={category.accent} />
+            <OpportunityCard key={`${category.id}-${stock.fullSymbol}`} stock={stock} accent={category.accent} />
           ))}
         </AnimatePresence>
       </div>
@@ -285,9 +320,11 @@ function CategoryRail({ category, stocks }) {
 export default function NeuralSignalFeed() {
   useLiveSignalStream('signals', true)
   const { currentSignal, signalHistory, streamStatus } = useSignalStore()
+  const { watchlist } = useMarketStore()
+  const { trendingStocks } = useSentimentStore()
 
   const rankedCategories = useMemo(() => {
-    const universe = buildRankedUniverse(currentSignal, signalHistory)
+    const universe = buildRankedUniverse(currentSignal, signalHistory, watchlist, trendingStocks)
 
     return CATEGORY_DEFS.map((category) => ({
       ...category,
@@ -297,7 +334,7 @@ export default function NeuralSignalFeed() {
         .sort((a, b) => b.rankScore - a.rankScore)
         .slice(0, 6),
     }))
-  }, [currentSignal, signalHistory])
+  }, [currentSignal, signalHistory, watchlist, trendingStocks])
 
   const totalActive = rankedCategories.reduce((sum, category) => sum + category.stocks.length, 0)
   const connected = streamStatus === 'connected'
@@ -308,7 +345,7 @@ export default function NeuralSignalFeed() {
         <div>
           <p className="panel-eyebrow">Live Neural Intelligence Stream</p>
           <h2>Category-Based AI Signal Workspace</h2>
-          <span>{totalActive} live entries organized by stability, risk, trend, and visible flow.</span>
+          <span>{totalActive} ranked opportunities organized by stability, risk, trend, and flow.</span>
         </div>
         <span className={`live-badge ${connected ? 'border-neon-green/25 bg-neon-green/10 text-neon-green' : 'border-neon-orange/25 bg-neon-orange/10 text-neon-orange'}`}>
           {streamStatus}
@@ -316,9 +353,9 @@ export default function NeuralSignalFeed() {
       </div>
 
       <div className="ai-workspace-command">
-        <div><BrainCircuit size={16} /> Screen-vision ranking engine online</div>
-        <div><Activity size={16} /> Reorders when real frames arrive</div>
-        <div><Sparkles size={16} /> Idle categories stay empty until detected</div>
+        <div><BrainCircuit size={16} /> Online quote ranking engine active</div>
+        <div><Activity size={16} /> Opportunity rails update from live API scans</div>
+        <div><Sparkles size={16} /> Empty rails wait for qualifying real symbols</div>
       </div>
 
       <div className="ai-category-stack">

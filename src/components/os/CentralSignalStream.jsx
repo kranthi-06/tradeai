@@ -1,15 +1,21 @@
 import { useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowUpRight, ArrowDownRight, Activity, Cpu, ShieldAlert, Zap, Target } from 'lucide-react'
-import { useSignalStore, useOSStore } from '../../store'
+import { useMarketStore, useOSStore, useSentimentStore, useSignalStore } from '../../store'
 
 function isNumber(value) {
   return typeof value === 'number' && Number.isFinite(value)
 }
 
+function numberOrNull(value) {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
 function formatPrice(value) {
-  if (!isNumber(value)) return 'SCREEN'
-  return Math.abs(value) >= 1000 ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : value.toFixed(4)
+  const numeric = numberOrNull(value)
+  if (!isNumber(numeric)) return 'Live'
+  return Math.abs(numeric) >= 1000 ? numeric.toLocaleString(undefined, { maximumFractionDigits: 2 }) : numeric.toFixed(4)
 }
 
 function formatTime(value) {
@@ -19,70 +25,119 @@ function formatTime(value) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-function signalType(signal) {
+function cleanSymbol(symbol = '') {
+  return String(symbol).replace('.NS', '').replace('.BO', '')
+}
+
+function signalType(signal, change) {
   const value = String(signal || '').toUpperCase()
   if (value === 'BUY') return 'bullish'
   if (value === 'SELL') return 'bearish'
+  if (isNumber(change)) return change >= 0 ? 'bullish' : 'bearish'
   return 'neutral'
 }
 
-function streamItemFromSignal(signal, index = 0) {
-  const symbol = signal.detectedSymbol || signal.symbol || null
-  const type = signalType(signal.signal)
-  const confidence = isNumber(signal.confidence) ? Math.round(signal.confidence) : null
-  const candleText = isNumber(signal.candleCount) ? `${signal.candleCount} candles detected` : 'Visible chart scan'
-  const reason = signal.reasons?.[0] || signal.aiExplanation || candleText
+function fromCurrentSignal(signal) {
+  const hasMarketSignal = signal?.source === 'live-api' && (signal.signal || isNumber(signal.confidence) || isNumber(signal.entryPrice))
+  if (!hasMarketSignal) return null
 
   return {
-    id: `${signal.updatedAt || signal.lastProcessedFrameTimestamp || index}-${symbol || 'screen'}`,
-    type,
-    symbol: symbol || 'ACTIVE SCREEN',
-    confidence,
-    msg: reason,
-    time: formatTime(signal.updatedAt || signal.lastProcessedFrameTimestamp),
+    id: `signal-${signal.updatedAt || signal.symbol || 'live'}`,
+    type: signalType(signal.signal),
+    rawSymbol: signal.symbol || signal.detectedSymbol,
+    symbol: cleanSymbol(signal.symbol || signal.detectedSymbol || 'LIVE'),
+    confidence: isNumber(signal.confidence) ? Math.round(signal.confidence) : null,
+    msg: signal.reasons?.[0] || signal.aiExplanation || 'Live technical signal calculated from online market data.',
+    time: formatTime(signal.updatedAt),
     price: formatPrice(signal.entryPrice),
-    risk: signal.riskLevel || 'Pending',
+    risk: signal.riskLevel || 'Market',
     target: isNumber(signal.takeProfit) ? formatPrice(signal.takeProfit) : 'Pending',
+  }
+}
+
+function fromHistory(item, index = 0) {
+  if (!item?.symbol && !item?.detectedSymbol) return null
+  return {
+    id: `history-${item.updatedAt || item.time || index}-${item.symbol || item.detectedSymbol}`,
+    type: signalType(item.signal),
+    rawSymbol: item.symbol || item.detectedSymbol,
+    symbol: cleanSymbol(item.symbol || item.detectedSymbol),
+    confidence: isNumber(item.confidence) ? Math.round(item.confidence) : null,
+    msg: item.reason || item.aiExplanation || 'Live signal update from the market engine.',
+    time: formatTime(item.updatedAt || item.time),
+    price: formatPrice(item.price),
+    risk: item.riskLevel || 'Market',
+    target: item.takeProfit ? formatPrice(item.takeProfit) : 'Pending',
+  }
+}
+
+function fromWatchlist(stock, index = 0) {
+  if (!stock?.symbol || !isNumber(numberOrNull(stock.price))) return null
+  const change = numberOrNull(stock.change_percent ?? stock.change)
+  const signal = stock.signal || (isNumber(change) ? (change >= 0.35 ? 'BUY' : change <= -0.35 ? 'SELL' : 'HOLD') : null)
+
+  return {
+    id: `quote-${stock.symbol}-${stock.updatedAt || index}`,
+    type: signalType(signal, change),
+    rawSymbol: stock.symbol,
+    symbol: cleanSymbol(stock.symbol),
+    confidence: numberOrNull(stock.score),
+    msg: `${stock.name || cleanSymbol(stock.symbol)} live quote ${isNumber(change) ? `${change >= 0 ? '+' : ''}${change.toFixed(2)}%` : 'updated'} from the online market feed.`,
+    time: formatTime(stock.updatedAt),
+    price: formatPrice(stock.price),
+    risk: stock.risk || 'Market',
+    target: stock.recommendation || signal || 'Watch',
+  }
+}
+
+function fromOpportunity(stock, index = 0) {
+  if (!stock?.symbol) return null
+  const change = numberOrNull(stock.change_percent ?? stock.change)
+  return {
+    id: `opportunity-${stock.symbol}-${stock.score || index}`,
+    type: signalType(stock.recommendation || stock.signal, change),
+    rawSymbol: stock.fullSymbol || stock.symbol,
+    symbol: cleanSymbol(stock.symbol),
+    confidence: isNumber(numberOrNull(stock.score)) ? Math.round(numberOrNull(stock.score)) : null,
+    msg: stock.aiAnalysis || stock.ai_analysis || `${stock.symbol} ranked by the online opportunity scanner.`,
+    time: formatTime(stock.updatedAt || stock.updated_at),
+    price: formatPrice(stock.price),
+    risk: stock.risk || stock.category || 'Opportunity',
+    target: stock.recommendation || 'Analyze',
   }
 }
 
 export default function CentralSignalStream() {
   const { signalHistory, currentSignal } = useSignalStore()
+  const { watchlist } = useMarketStore()
+  const { trendingStocks } = useSentimentStore()
   const { spawnWindow } = useOSStore()
 
   const stream = useMemo(() => {
-    const hasCurrentFrame = currentSignal?.source !== 'initializing' && (
-      currentSignal?.signal ||
-      isNumber(currentSignal?.confidence) ||
-      currentSignal?.chartDetected ||
-      currentSignal?.lastProcessedFrameTimestamp
-    )
-    const current = hasCurrentFrame ? [streamItemFromSignal(currentSignal)] : []
-    const history = signalHistory
-      .slice(-12)
-      .reverse()
-      .map((item, index) => streamItemFromSignal({
-        ...item,
-        updatedAt: item.updatedAt || item.time,
-        detectedSymbol: item.detectedSymbol,
-      }, index + 1))
+    const candidates = [
+      fromCurrentSignal(currentSignal),
+      ...signalHistory.slice(-8).reverse().map(fromHistory),
+      ...trendingStocks.slice(0, 8).map(fromOpportunity),
+      ...watchlist.slice(0, 8).map(fromWatchlist),
+    ].filter(Boolean)
 
     const seen = new Set()
-    return [...current, ...history].filter((item) => {
-      if (seen.has(item.id)) return false
-      seen.add(item.id)
+    return candidates.filter((item) => {
+      const key = `${item.symbol}-${item.msg}`
+      if (seen.has(key)) return false
+      seen.add(key)
       return true
     }).slice(0, 20)
-  }, [currentSignal, signalHistory])
+  }, [currentSignal, signalHistory, trendingStocks, watchlist])
 
   const handleSignalClick = (signal) => {
-    if (!signal.symbol || signal.symbol === 'ACTIVE SCREEN') return
-    spawnWindow('chart', { symbol: signal.symbol })
-    spawnWindow('signals', { symbol: signal.symbol })
+    const symbol = signal.rawSymbol || signal.symbol
+    if (!symbol) return
+    spawnWindow('chart', { symbol })
+    spawnWindow('signals', { symbol })
   }
 
-  const fps = isNumber(currentSignal.captureFps) ? `${currentSignal.captureFps.toFixed(1)} FPS` : 'WAITING'
-  const scanned = isNumber(currentSignal.candleCount) ? `${currentSignal.candleCount} CANDLES` : 'NO FRAME'
+  const latestUpdate = watchlist.find((item) => item.updatedAt || item.updated_at)?.updatedAt || watchlist.find((item) => item.updatedAt || item.updated_at)?.updated_at
 
   return (
     <div className="central-signal-stream">
@@ -92,8 +147,8 @@ export default function CentralSignalStream() {
           <h2>LIVE NEURAL INTELLIGENCE STREAM</h2>
         </div>
         <div className="stream-stats">
-          <span className="mono text-neon-green">{scanned}</span>
-          <span className="mono text-neon-blue">CAPTURE: {fps}</span>
+          <span className="mono text-neon-green">{watchlist.length} LIVE SYMBOLS</span>
+          <span className="mono text-neon-blue">UPDATED: {formatTime(latestUpdate)}</span>
         </div>
       </div>
 
@@ -110,12 +165,12 @@ export default function CentralSignalStream() {
               <div className="intel-left">
                 <div className="intel-icon neutral"><Zap size={24} /></div>
                 <div className="intel-meta">
-                  <h3>ACTIVE SCREEN</h3>
-                  <span className="mono">WAITING</span>
+                  <h3>MARKET DATA</h3>
+                  <span className="mono">SYNCING</span>
                 </div>
               </div>
               <div className="intel-main">
-                <p>Live events appear after the screen reader publishes a real chart frame.</p>
+                <p>Connecting to online stock quotes, live signals, market news, and opportunity scans.</p>
               </div>
             </motion.div>
           )}

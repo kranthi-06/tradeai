@@ -9,7 +9,16 @@ import {
 } from '../services/api'
 import { THEME_IDS } from '../theme/themes'
 
-const watchlistUniverse = []
+const watchlistUniverse = [
+  'RELIANCE.NS',
+  'TCS.NS',
+  'INFY.NS',
+  'HDFCBANK.NS',
+  'ICICIBANK.NS',
+  'WIPRO.NS',
+  'SBIN.NS',
+  'BHARTIARTL.NS',
+]
 
 const signalSeed = {
   signal: null,
@@ -132,7 +141,7 @@ function mergeUniqueStocks(groups) {
 }
 
 export const useMarketStore = create((set, get) => ({
-  activeSymbol: null,
+  activeSymbol: 'RELIANCE.NS',
   activeTimeframe: '1d',
   marketData: null,
   livePrice: null,
@@ -155,11 +164,6 @@ export const useMarketStore = create((set, get) => ({
   setWatchlist: (watchlist) => set({ watchlist }),
 
   fetchWatchlistData: async () => {
-    if (watchlistUniverse.length === 0) {
-      set({ watchlist: [] })
-      return
-    }
-
     const data = await fetchWatchlist(watchlistUniverse)
     if (!data?.stocks) return
 
@@ -440,12 +444,24 @@ export const useUIStore = create((set) => ({
 
 const defaultWindows = [
   {
+    id: 'chart-RELIANCE.NS',
+    type: 'chart',
+    title: 'RELIANCE.NS / TradingView',
+    symbol: 'RELIANCE.NS',
+    x: 24,
+    y: 72,
+    width: 760,
+    height: 520,
+    z: 10,
+    minimized: false,
+  },
+  {
     id: 'neural-feed',
     type: 'signals',
     title: 'Neural Signal Feed',
-    x: 24,
+    x: 812,
     y: 72,
-    width: 520,
+    width: 420,
     height: 520,
     z: 11,
     minimized: false,
@@ -571,7 +587,8 @@ export const useOSStore = create(
       spawnWindow: (type, payload = {}) =>
         set((state) => {
           const liveSymbol = useSignalStore.getState().currentSignal.detectedSymbol || useSignalStore.getState().currentSignal.symbol
-          const symbol = payload.symbol || liveSymbol || 'ACTIVE SCREEN'
+          const marketSymbol = useMarketStore.getState().activeSymbol
+          const symbol = payload.symbol || liveSymbol || marketSymbol || 'RELIANCE.NS'
           const id = payload.id || `${type}-${symbol}-${Date.now()}`
           const existing = state.windows.find((item) => item.id === id)
           if (existing) {
@@ -764,7 +781,7 @@ export const useOSStore = create(
         }),
     }),
     {
-      name: 'neurotrade-market-os',
+      name: 'neurotrade-market-os-v2',
       partialize: (state) => ({
         windows: state.windows,
         panels: state.panels,

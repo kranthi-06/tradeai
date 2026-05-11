@@ -4,13 +4,14 @@ import {
   ArrowUpRight, ArrowDownRight, DollarSign, ShieldCheck,
   Target, AlertTriangle, Zap, TrendingUp
 } from 'lucide-react'
-import { useSignalStore } from '../../../store'
+import { useMarketStore, useSignalStore } from '../../../store'
 
 const ORDER_TYPES = ['Market', 'Limit', 'Stop-Loss']
 
 export default function TradeTerminal() {
   const currentSignal = useSignalStore((state) => state.currentSignal)
-  const detectedSymbol = currentSignal.detectedSymbol || currentSignal.symbol || 'ACTIVE SCREEN'
+  const activeSymbol = useMarketStore((state) => state.activeSymbol)
+  const detectedSymbol = currentSignal.symbol || activeSymbol || 'LIVE SYMBOL'
   const [side, setSide] = useState('buy')
   const [orderType, setOrderType] = useState('Market')
   const [quantity, setQuantity] = useState(10)
@@ -115,7 +116,7 @@ export default function TradeTerminal() {
           {orders.length === 0 && (
             <div className="trade-order-row">
               <span className="trade-order-symbol">No paper orders yet</span>
-              <span className="mono">Waiting for live screen signal</span>
+              <span className="mono">Waiting for live market signal</span>
             </div>
           )}
           {orders.map(order => (
