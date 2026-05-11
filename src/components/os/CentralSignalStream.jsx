@@ -1,52 +1,88 @@
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { AlertCircle, ArrowUpRight, ArrowDownRight, Activity, Cpu, ShieldAlert, Zap, Target } from 'lucide-react'
+import { ArrowUpRight, ArrowDownRight, Activity, Cpu, ShieldAlert, Zap, Target } from 'lucide-react'
 import { useSignalStore, useOSStore } from '../../store'
+
+function isNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function formatPrice(value) {
+  if (!isNumber(value)) return 'SCREEN'
+  return Math.abs(value) >= 1000 ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : value.toFixed(4)
+}
+
+function formatTime(value) {
+  if (!value) return 'Live'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
+function signalType(signal) {
+  const value = String(signal || '').toUpperCase()
+  if (value === 'BUY') return 'bullish'
+  if (value === 'SELL') return 'bearish'
+  return 'neutral'
+}
+
+function streamItemFromSignal(signal, index = 0) {
+  const symbol = signal.detectedSymbol || signal.symbol || null
+  const type = signalType(signal.signal)
+  const confidence = isNumber(signal.confidence) ? Math.round(signal.confidence) : null
+  const candleText = isNumber(signal.candleCount) ? `${signal.candleCount} candles detected` : 'Visible chart scan'
+  const reason = signal.reasons?.[0] || signal.aiExplanation || candleText
+
+  return {
+    id: `${signal.updatedAt || signal.lastProcessedFrameTimestamp || index}-${symbol || 'screen'}`,
+    type,
+    symbol: symbol || 'ACTIVE SCREEN',
+    confidence,
+    msg: reason,
+    time: formatTime(signal.updatedAt || signal.lastProcessedFrameTimestamp),
+    price: formatPrice(signal.entryPrice),
+    risk: signal.riskLevel || 'Pending',
+    target: isNumber(signal.takeProfit) ? formatPrice(signal.takeProfit) : 'Pending',
+  }
+}
 
 export default function CentralSignalStream() {
   const { signalHistory, currentSignal } = useSignalStore()
   const { spawnWindow } = useOSStore()
-  
-  // Fake stream for demo purposes to make it feel alive, mixed with real data
-  const [stream, setStream] = useState([])
 
-  useEffect(() => {
-    // Merge real history and some simulated high-frequency intelligence
-    // In production, this would be fed entirely by a websocket
-    const dummyIntel = [
-      { id: 1, type: 'bullish', symbol: 'RELIANCE.NS', confidence: 94, msg: 'High institutional accumulation detected. Momentum breakout forming.', time: 'Just now', price: '2945.20', risk: 'Low', target: '3050.00' },
-      { id: 2, type: 'bearish', symbol: 'TCS.NS', confidence: 88, msg: 'Bearish RSI divergence detected on 4H timeframe. Liquidity sweep likely.', time: '2m ago', price: '3950.25', risk: 'Medium', target: '3880.00' },
-      { id: 3, type: 'bullish', symbol: 'HDFCBANK.NS', confidence: 91, msg: 'Volume spike 3x average. Smart money entering at support block.', time: '5m ago', price: '1640.45', risk: 'Low', target: '1700.00' },
-      { id: 4, type: 'neutral', symbol: 'INFY.NS', confidence: 75, msg: 'Consolidating in tight range. Awaiting breakout confirmation.', time: '12m ago', price: '1480.90', risk: 'Medium', target: 'N/A' },
-    ]
-    setStream(dummyIntel)
-    
-    // Simulate incoming stream
-    const interval = setInterval(() => {
-      setStream(prev => {
-        const newEvent = {
-          id: Date.now(),
-          type: Math.random() > 0.5 ? 'bullish' : 'bearish',
-          symbol: ['BTCUSDT', 'TSLA', 'AAPL', 'SBIN.NS', 'ICICIBANK.NS'][Math.floor(Math.random()*5)],
-          confidence: Math.floor(Math.random() * 20) + 80,
-          msg: 'AI detected anomalous order flow pattern. Potential volatility expansion.',
-          time: 'Just now',
-          price: (Math.random() * 1000).toFixed(2),
-          risk: ['Low', 'Medium', 'High'][Math.floor(Math.random()*3)],
-          target: 'Pending...',
-        }
-        return [newEvent, ...prev].slice(0, 20)
-      })
-    }, 15000)
-    
-    return () => clearInterval(interval)
-  }, [])
+  const stream = useMemo(() => {
+    const hasCurrentFrame = currentSignal?.source !== 'initializing' && (
+      currentSignal?.signal ||
+      isNumber(currentSignal?.confidence) ||
+      currentSignal?.chartDetected ||
+      currentSignal?.lastProcessedFrameTimestamp
+    )
+    const current = hasCurrentFrame ? [streamItemFromSignal(currentSignal)] : []
+    const history = signalHistory
+      .slice(-12)
+      .reverse()
+      .map((item, index) => streamItemFromSignal({
+        ...item,
+        updatedAt: item.updatedAt || item.time,
+        detectedSymbol: item.detectedSymbol,
+      }, index + 1))
+
+    const seen = new Set()
+    return [...current, ...history].filter((item) => {
+      if (seen.has(item.id)) return false
+      seen.add(item.id)
+      return true
+    }).slice(0, 20)
+  }, [currentSignal, signalHistory])
 
   const handleSignalClick = (signal) => {
-    // Open a chart window AND an AI reasoning window
+    if (!signal.symbol || signal.symbol === 'ACTIVE SCREEN') return
     spawnWindow('chart', { symbol: signal.symbol })
     spawnWindow('signals', { symbol: signal.symbol })
   }
+
+  const fps = isNumber(currentSignal.captureFps) ? `${currentSignal.captureFps.toFixed(1)} FPS` : 'WAITING'
+  const scanned = isNumber(currentSignal.candleCount) ? `${currentSignal.candleCount} CANDLES` : 'NO FRAME'
 
   return (
     <div className="central-signal-stream">
@@ -56,15 +92,36 @@ export default function CentralSignalStream() {
           <h2>LIVE NEURAL INTELLIGENCE STREAM</h2>
         </div>
         <div className="stream-stats">
-          <span className="mono text-neon-green">8,452 PATTERNS SCANNED/MIN</span>
-          <span className="mono text-neon-blue">LATENCY: 12ms</span>
+          <span className="mono text-neon-green">{scanned}</span>
+          <span className="mono text-neon-blue">CAPTURE: {fps}</span>
         </div>
       </div>
-      
+
       <div className="stream-feed">
         <AnimatePresence>
+          {stream.length === 0 && (
+            <motion.div
+              key="empty"
+              className="intel-block neutral"
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+            >
+              <div className="intel-left">
+                <div className="intel-icon neutral"><Zap size={24} /></div>
+                <div className="intel-meta">
+                  <h3>ACTIVE SCREEN</h3>
+                  <span className="mono">WAITING</span>
+                </div>
+              </div>
+              <div className="intel-main">
+                <p>Live events appear after the screen reader publishes a real chart frame.</p>
+              </div>
+            </motion.div>
+          )}
+
           {stream.map((item) => (
-            <motion.div 
+            <motion.div
               key={item.id}
               className={`intel-block ${item.type}`}
               initial={{ opacity: 0, y: -20, scale: 0.95 }}
@@ -75,8 +132,8 @@ export default function CentralSignalStream() {
               <div className="intel-glow" />
               <div className="intel-left">
                 <div className={`intel-icon ${item.type}`}>
-                  {item.type === 'bullish' ? <ArrowUpRight size={24} /> : 
-                   item.type === 'bearish' ? <ArrowDownRight size={24} /> : 
+                  {item.type === 'bullish' ? <ArrowUpRight size={24} /> :
+                   item.type === 'bearish' ? <ArrowDownRight size={24} /> :
                    <Zap size={24} />}
                 </div>
                 <div className="intel-meta">
@@ -84,12 +141,12 @@ export default function CentralSignalStream() {
                   <span className="mono">{item.price}</span>
                 </div>
               </div>
-              
+
               <div className="intel-main">
                 <p>{item.msg}</p>
                 <div className="intel-tags">
                   <span className="intel-tag mono">
-                    <Cpu size={12} /> AI CONFIDENCE: <strong className={item.confidence >= 90 ? 'text-neon-cyan' : 'text-neon-green'}>{item.confidence}%</strong>
+                    <Cpu size={12} /> AI CONFIDENCE: <strong className={item.confidence >= 90 ? 'text-neon-cyan' : 'text-neon-green'}>{item.confidence ?? '--'}%</strong>
                   </span>
                   <span className="intel-tag mono">
                     <ShieldAlert size={12} /> RISK: {item.risk}
@@ -99,7 +156,7 @@ export default function CentralSignalStream() {
                   </span>
                 </div>
               </div>
-              
+
               <div className="intel-right">
                 <span className="intel-time mono">{item.time}</span>
                 <button className="intel-btn">ANALYZE</button>

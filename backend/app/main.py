@@ -99,12 +99,15 @@ async def lifespan(app: FastAPI):
             raise
 
     # Connect Redis realtime bus
-    try:
-        await realtime_bus.connect()
-        await realtime_bus.start_listener(lambda channel, data: ws_manager.broadcast(data, channel))
-        logger.info("✅ Redis realtime bus connected")
-    except Exception as e:
-        logger.warning(f"⚠️ Redis realtime bus unavailable, websockets will run in single-node mode: {e}")
+    if IS_DESKTOP_RUNTIME:
+        logger.info("Desktop runtime active: using direct WebSocket vision stream")
+    else:
+        try:
+            await realtime_bus.connect()
+            await realtime_bus.start_listener(lambda channel, data: ws_manager.broadcast(data, channel))
+            logger.info("Redis realtime bus connected")
+        except Exception as e:
+            logger.warning(f"Redis realtime bus unavailable, websockets will run in single-node mode: {e}")
 
     logger.info("✅ Groq API key configured")
     logger.info("✅ NewsAPI key configured")

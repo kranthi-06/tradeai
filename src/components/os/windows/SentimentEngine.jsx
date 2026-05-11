@@ -1,15 +1,19 @@
-import { useState, useEffect } from 'react'
+import { useEffect } from 'react'
 import { motion } from 'framer-motion'
 import {
-  Gauge, TrendingUp, TrendingDown, BarChart3, Activity,
-  Thermometer, Brain, Shield, Zap, Globe, AlertTriangle
+  Gauge, BarChart3, Thermometer, Brain, Globe
 } from 'lucide-react'
 import { useSentimentStore } from '../../../store'
 
+function isNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
 function FearGreedGauge({ value }) {
-  const label = value >= 75 ? 'EXTREME GREED' : value >= 55 ? 'GREED' : value >= 45 ? 'NEUTRAL' : value >= 25 ? 'FEAR' : 'EXTREME FEAR'
-  const color = value >= 75 ? '#ef4444' : value >= 55 ? '#f59e0b' : value >= 45 ? '#a6b3c6' : value >= 25 ? '#3b82f6' : '#22c55e'
-  const rotation = (value / 100) * 180 - 90
+  const safeValue = isNumber(value) ? Math.max(0, Math.min(100, value)) : 0
+  const label = !isNumber(value) ? 'WAITING' : safeValue >= 75 ? 'EXTREME GREED' : safeValue >= 55 ? 'GREED' : safeValue >= 45 ? 'NEUTRAL' : safeValue >= 25 ? 'FEAR' : 'EXTREME FEAR'
+  const color = !isNumber(value) ? '#a6b3c6' : safeValue >= 75 ? '#ef4444' : safeValue >= 55 ? '#f59e0b' : safeValue >= 45 ? '#a6b3c6' : safeValue >= 25 ? '#3b82f6' : '#22c55e'
+  const rotation = (safeValue / 100) * 180 - 90
 
   return (
     <div className="fear-greed-gauge">
@@ -36,95 +40,15 @@ function FearGreedGauge({ value }) {
         <circle cx="100" cy="100" r="6" fill={color} style={{ filter: `drop-shadow(0 0 12px ${color})` }} />
       </svg>
       <div className="gauge-value" style={{ color }}>
-        <span className="gauge-number mono">{value}</span>
+        <span className="gauge-number mono">{isNumber(value) ? Math.round(safeValue) : '--'}</span>
         <span className="gauge-label">{label}</span>
       </div>
     </div>
   )
 }
 
-function SectorHeatMap() {
-  const sectors = [
-    { name: 'Technology', strength: 78, change: 2.4 },
-    { name: 'Financials', strength: 65, change: 1.1 },
-    { name: 'Energy', strength: 45, change: -1.8 },
-    { name: 'Healthcare', strength: 71, change: 0.9 },
-    { name: 'Consumer', strength: 52, change: -0.5 },
-    { name: 'Industrials', strength: 60, change: 0.3 },
-    { name: 'Real Estate', strength: 38, change: -2.1 },
-    { name: 'Materials', strength: 55, change: 1.4 },
-  ]
-
-  return (
-    <div className="sector-heat-grid">
-      {sectors.map(sector => {
-        const isUp = sector.change > 0
-        const intensity = Math.min(sector.strength / 100, 1)
-        const bgColor = isUp
-          ? `rgba(34, 197, 94, ${intensity * 0.25})`
-          : `rgba(239, 68, 68, ${intensity * 0.25})`
-        const borderColor = isUp
-          ? `rgba(34, 197, 94, ${intensity * 0.35})`
-          : `rgba(239, 68, 68, ${intensity * 0.35})`
-
-        return (
-          <div key={sector.name} className="sector-cell" style={{ background: bgColor, borderColor }}>
-            <span className="sector-name">{sector.name}</span>
-            <span className={`sector-change mono ${isUp ? 'up' : 'down'}`}>
-              {isUp ? '+' : ''}{sector.change}%
-            </span>
-            <div className="sector-strength-bar">
-              <div style={{ width: `${sector.strength}%` }} />
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
-}
-
-function VolatilityPulse() {
-  const [vix, setVix] = useState(18.5)
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setVix(prev => Math.max(10, Math.min(45, prev + (Math.random() - 0.5) * 2)))
-    }, 5000)
-    return () => clearInterval(interval)
-  }, [])
-
-  const level = vix > 30 ? 'EXTREME' : vix > 20 ? 'ELEVATED' : 'NORMAL'
-  const color = vix > 30 ? '#ef4444' : vix > 20 ? '#f59e0b' : '#22c55e'
-
-  return (
-    <div className="volatility-pulse">
-      <div className="vol-header">
-        <Thermometer size={14} style={{ color }} />
-        <span>VOLATILITY INDEX</span>
-      </div>
-      <div className="vol-value mono" style={{ color }}>{vix.toFixed(1)}</div>
-      <span className="vol-level mono" style={{ color }}>{level}</span>
-      <div className="vol-bar-track">
-        <motion.div
-          className="vol-bar-fill"
-          style={{ background: color }}
-          animate={{ width: `${(vix / 45) * 100}%` }}
-          transition={{ type: 'spring', stiffness: 200, damping: 25 }}
-        />
-      </div>
-    </div>
-  )
-}
-
-function MarketConfidence() {
-  const [confidence, setConfidence] = useState(72)
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setConfidence(prev => Math.max(30, Math.min(95, prev + (Math.random() - 0.48) * 3)))
-    }, 4000)
-    return () => clearInterval(interval)
-  }, [])
+function MarketConfidence({ value }) {
+  const confidence = isNumber(value) ? Math.max(0, Math.min(100, value)) : 0
 
   return (
     <div className="market-confidence">
@@ -132,7 +56,7 @@ function MarketConfidence() {
         <Brain size={14} className="text-neon-cyan" />
         <span>AI MARKET CONFIDENCE</span>
       </div>
-      <div className="mc-value mono">{Math.round(confidence)}%</div>
+      <div className="mc-value mono">{isNumber(value) ? `${Math.round(confidence)}%` : '--'}</div>
       <div className="mc-bar-track">
         <motion.div
           className="mc-bar-fill"
@@ -140,14 +64,33 @@ function MarketConfidence() {
           transition={{ type: 'spring', stiffness: 200, damping: 25 }}
         />
       </div>
-      <p className="mc-desc">Overall AI consensus across all monitored patterns and sentiment signals.</p>
+      <p className="mc-desc">Derived from the live backend sentiment payload.</p>
+    </div>
+  )
+}
+
+function VolatilityPulse() {
+  return (
+    <div className="volatility-pulse">
+      <div className="vol-header">
+        <Thermometer size={14} />
+        <span>VOLATILITY INDEX</span>
+      </div>
+      <div className="vol-value mono">--</div>
+      <span className="vol-level mono">WAITING</span>
+      <div className="vol-bar-track">
+        <motion.div
+          className="vol-bar-fill"
+          animate={{ width: '0%' }}
+          transition={{ type: 'spring', stiffness: 200, damping: 25 }}
+        />
+      </div>
     </div>
   )
 }
 
 export default function SentimentEngine() {
-  const { fearGreedIndex, overallSentiment, sentimentScore, fetchNews } = useSentimentStore()
-  const fgValue = fearGreedIndex ?? 58
+  const { fearGreedIndex, overallSentiment, sentimentScore, fetchNews, news } = useSentimentStore()
 
   useEffect(() => {
     fetchNews()
@@ -165,25 +108,32 @@ export default function SentimentEngine() {
         </div>
         <div className="sentiment-live-indicator">
           <div className="pulse-dot" />
-          <span className="mono">LIVE STREAM</span>
+          <span className="mono">{news.length ? 'LIVE STREAM' : 'WAITING'}</span>
         </div>
       </div>
 
       <div className="sentiment-grid">
         <div className="sentiment-main-gauge">
           <h3>FEAR & GREED INDEX</h3>
-          <FearGreedGauge value={fgValue} />
+          <FearGreedGauge value={fearGreedIndex} />
         </div>
 
         <div className="sentiment-side-metrics">
-          <MarketConfidence />
+          <MarketConfidence value={sentimentScore} />
           <VolatilityPulse />
         </div>
       </div>
 
       <div className="sentiment-section">
-        <h3><BarChart3 size={14} /> SECTOR HEAT MAP</h3>
-        <SectorHeatMap />
+        <h3><BarChart3 size={14} /> LIVE SUMMARY</h3>
+        <div className="market-confidence">
+          <div className="mc-header">
+            <Globe size={14} className="text-neon-cyan" />
+            <span>OVERALL SENTIMENT</span>
+          </div>
+          <div className="mc-value mono">{overallSentiment || 'WAITING'}</div>
+          <p className="mc-desc">{news.length ? `${news.length} live articles loaded from the backend.` : 'No live sentiment payload is available yet.'}</p>
+        </div>
       </div>
     </section>
   )

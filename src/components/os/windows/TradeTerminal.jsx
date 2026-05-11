@@ -1,37 +1,44 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   ArrowUpRight, ArrowDownRight, DollarSign, ShieldCheck,
   Target, AlertTriangle, Zap, TrendingUp
 } from 'lucide-react'
+import { useSignalStore } from '../../../store'
 
 const ORDER_TYPES = ['Market', 'Limit', 'Stop-Loss']
 
 export default function TradeTerminal() {
+  const currentSignal = useSignalStore((state) => state.currentSignal)
+  const detectedSymbol = currentSignal.detectedSymbol || currentSignal.symbol || 'ACTIVE SCREEN'
   const [side, setSide] = useState('buy')
   const [orderType, setOrderType] = useState('Market')
   const [quantity, setQuantity] = useState(10)
-  const [price, setPrice] = useState('2945.20')
-  const [stopLoss, setStopLoss] = useState('2890.00')
-  const [takeProfit, setTakeProfit] = useState('3050.00')
-  const [orders, setOrders] = useState([
-    { id: 1, side: 'buy', symbol: 'RELIANCE', qty: 10, price: '2920.00', status: 'filled', time: '14:32:15', pnl: '+2,520' },
-    { id: 2, side: 'sell', symbol: 'TCS', qty: 5, price: '3955.00', status: 'filled', time: '14:28:40', pnl: '-1,250' },
-    { id: 3, side: 'buy', symbol: 'HDFCBANK', qty: 15, price: '1635.00', status: 'pending', time: '14:35:22', pnl: '--' },
-  ])
+  const [price, setPrice] = useState('')
+  const [stopLoss, setStopLoss] = useState('')
+  const [takeProfit, setTakeProfit] = useState('')
+  const [orders, setOrders] = useState([])
+
+  useEffect(() => {
+    if (currentSignal.entryPrice) setPrice(String(currentSignal.entryPrice))
+    if (currentSignal.stopLoss) setStopLoss(String(currentSignal.stopLoss))
+    if (currentSignal.takeProfit) setTakeProfit(String(currentSignal.takeProfit))
+  }, [currentSignal.entryPrice, currentSignal.stopLoss, currentSignal.takeProfit])
 
   const riskReward = stopLoss && takeProfit && price
     ? ((parseFloat(takeProfit) - parseFloat(price)) / (parseFloat(price) - parseFloat(stopLoss))).toFixed(2)
     : '--'
+
+  const estimatedCost = Number.isFinite(parseFloat(price)) ? (parseFloat(price) * quantity).toLocaleString() : '--'
 
   const handleSubmit = (e) => {
     e.preventDefault()
     const newOrder = {
       id: Date.now(),
       side,
-      symbol: 'RELIANCE',
+      symbol: detectedSymbol,
       qty: quantity,
-      price,
+      price: price || 'market',
       status: 'pending',
       time: new Date().toLocaleTimeString('en-IN', { hour12: false }),
       pnl: '--',
@@ -46,10 +53,10 @@ export default function TradeTerminal() {
           <DollarSign size={18} className="text-neon-cyan" />
           <div>
             <h2>TRADE TERMINAL</h2>
-            <p className="mono">PAPER TRADING • AI-ASSISTED</p>
+            <p className="mono">PAPER TRADING / AI-ASSISTED</p>
           </div>
         </div>
-        <span className="trade-paper-badge mono">SIMULATION MODE</span>
+        <span className="trade-paper-badge mono">{detectedSymbol}</span>
       </div>
 
       <form className="trade-form" onSubmit={handleSubmit}>
@@ -74,16 +81,16 @@ export default function TradeTerminal() {
             <input type="number" value={quantity} onChange={e => setQuantity(parseInt(e.target.value) || 0)} min="1" />
           </div>
           <div className="trade-field">
-            <label>Price (₹)</label>
-            <input type="text" value={price} onChange={e => setPrice(e.target.value)} />
+            <label>Price</label>
+            <input type="text" value={price} onChange={e => setPrice(e.target.value)} placeholder="Live entry pending" />
           </div>
           <div className="trade-field">
             <label><ShieldCheck size={11} /> Stop Loss</label>
-            <input type="text" value={stopLoss} onChange={e => setStopLoss(e.target.value)} />
+            <input type="text" value={stopLoss} onChange={e => setStopLoss(e.target.value)} placeholder="Pending" />
           </div>
           <div className="trade-field">
             <label><Target size={11} /> Take Profit</label>
-            <input type="text" value={takeProfit} onChange={e => setTakeProfit(e.target.value)} />
+            <input type="text" value={takeProfit} onChange={e => setTakeProfit(e.target.value)} placeholder="Pending" />
           </div>
           <div className="trade-field">
             <label>R:R Ratio</label>
@@ -93,7 +100,7 @@ export default function TradeTerminal() {
 
         <div className="trade-risk-strip">
           <AlertTriangle size={12} />
-          <span>Paper trade — no real money at risk. Estimated cost: ₹{(parseFloat(price || 0) * quantity).toLocaleString()}</span>
+          <span>Paper trade only. Estimated cost: {estimatedCost}</span>
         </div>
 
         <button type="submit" className={`trade-execute-btn ${side}`}>
@@ -105,6 +112,12 @@ export default function TradeTerminal() {
       <div className="trade-orders">
         <h3><TrendingUp size={14} /> ORDER HISTORY</h3>
         <div className="trade-order-list">
+          {orders.length === 0 && (
+            <div className="trade-order-row">
+              <span className="trade-order-symbol">No paper orders yet</span>
+              <span className="mono">Waiting for live screen signal</span>
+            </div>
+          )}
           {orders.map(order => (
             <motion.div
               key={order.id}
@@ -117,7 +130,7 @@ export default function TradeTerminal() {
                 {order.side.toUpperCase()}
               </div>
               <span className="trade-order-symbol">{order.symbol}</span>
-              <span className="mono">{order.qty} × ₹{order.price}</span>
+              <span className="mono">{order.qty} x {order.price}</span>
               <span className={`trade-order-status ${order.status}`}>{order.status}</span>
               <span className={`trade-order-pnl mono ${order.pnl.startsWith('+') ? 'up' : order.pnl.startsWith('-') ? 'down' : ''}`}>
                 {order.pnl}

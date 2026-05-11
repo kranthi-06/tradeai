@@ -88,8 +88,9 @@ class Settings(BaseSettings):
 
     model_config = {
         "env_file": ".env",
-        "env_file_encoding": "utf-8",
+        "env_file_encoding": "utf-8-sig",
         "case_sensitive": True,
+        "extra": "ignore",
     }
 
 

@@ -3,15 +3,6 @@ import { Radio } from 'lucide-react'
 import { useMarketStore, useOSStore, useSignalStore, useUIStore } from '../../store'
 import { cleanSymbol, formatPercent, formatPrice, isNumber, movementTone } from '../LiveDataStates'
 
-const fallbackSymbols = [
-  { symbol: 'RELIANCE.NS', name: 'Reliance', price: null, change: null },
-  { symbol: 'NIFTY50', name: 'Nifty 50', price: null, change: null },
-  { symbol: 'BTCUSDT', name: 'Bitcoin', price: null, change: null },
-  { symbol: 'TSLA', name: 'Tesla', price: null, change: null },
-  { symbol: 'INFY.NS', name: 'Infosys', price: null, change: null },
-  { symbol: 'HDFCBANK.NS', name: 'HDFC Bank', price: null, change: null },
-]
-
 function TickerPrint({ stock }) {
   const previous = useRef(stock.price)
   const [flash, setFlash] = useState(null)
@@ -47,7 +38,7 @@ export default function LiquidityStrip() {
   const { watchlist } = useMarketStore()
   const { backendConnected } = useUIStore()
   const { streamStatus } = useSignalStore()
-  const symbols = watchlist.length > 0 ? watchlist : fallbackSymbols
+  const symbols = watchlist
   const loop = [...symbols, ...symbols]
 
   return (
@@ -58,9 +49,11 @@ export default function LiquidityStrip() {
       </div>
       <div className="liquidity-marquee">
         <div className="liquidity-track">
-          {loop.map((stock, index) => (
-            <TickerPrint key={`${stock.symbol}-${index}`} stock={stock} />
-          ))}
+          {loop.length > 0
+            ? loop.map((stock, index) => (
+                <TickerPrint key={`${stock.symbol}-${index}`} stock={stock} />
+              ))
+            : <span className="mono text-text-muted">Waiting for live liquidity data</span>}
         </div>
       </div>
     </div>

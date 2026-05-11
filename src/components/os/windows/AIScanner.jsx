@@ -1,11 +1,10 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  Target, Zap, TrendingUp, TrendingDown, AlertTriangle,
-  Filter, RefreshCw, ChevronRight, ShieldCheck, BarChart3,
+  Target, RefreshCw, ChevronRight, ShieldCheck, BarChart3,
   Activity, Cpu, Eye, ArrowUpRight, ArrowDownRight, Clock
 } from 'lucide-react'
-import { useOSStore, useSentimentStore } from '../../../store'
+import { useOSStore, useSentimentStore, useSignalStore } from '../../../store'
 
 const SCAN_TYPES = [
   { id: 'all', label: 'ALL SCANS' },
@@ -16,29 +15,97 @@ const SCAN_TYPES = [
   { id: 'accumulation', label: 'ACCUMULATION' },
 ]
 
-const MOCK_PATTERNS = [
-  { id: 1, symbol: 'RELIANCE.NS', pattern: 'Bullish Breakout', type: 'breakout', confidence: 94, risk: 'Low', price: '2945.20', change: 3.2, reasoning: 'Price broke above resistance at ₹2920 with 2.8x avg volume. RSI at 62 with bullish divergence. MACD crossover confirmed on 4H timeframe.', indicators: { rsi: 62, macd: 'Bullish Cross', volume: '2.8x Avg', ema20: 'Above' }, timeframe: '4H', impact: 'High' },
-  { id: 2, symbol: 'TCS.NS', pattern: 'RSI Divergence', type: 'momentum', confidence: 87, risk: 'Medium', price: '3950.25', change: -1.1, reasoning: 'Bearish RSI divergence on daily — price made higher high but RSI made lower high. Volume declining. Potential reversal zone.', indicators: { rsi: 71, macd: 'Weakening', volume: '0.7x Avg', ema20: 'Testing' }, timeframe: '1D', impact: 'Medium' },
-  { id: 3, symbol: 'HDFCBANK.NS', pattern: 'Institutional Accumulation', type: 'accumulation', confidence: 91, risk: 'Low', price: '1640.45', change: 1.8, reasoning: 'Unusual large block orders detected. OBV increasing while price consolidates — classic smart money accumulation at support.', indicators: { rsi: 48, macd: 'Neutral', volume: '3.1x Avg', ema20: 'Support' }, timeframe: '1D', impact: 'High' },
-  { id: 4, symbol: 'ICICIBANK.NS', pattern: 'Bull Flag', type: 'breakout', confidence: 82, risk: 'Low', price: '1120.30', change: 2.4, reasoning: 'Forming bull flag pattern after strong impulse move. Consolidation on decreasing volume. Breakout target at ₹1180.', indicators: { rsi: 55, macd: 'Bullish', volume: '1.2x Avg', ema20: 'Above' }, timeframe: '4H', impact: 'Medium' },
-  { id: 5, symbol: 'INFY.NS', pattern: 'Momentum Shift', type: 'momentum', confidence: 78, risk: 'Medium', price: '1480.90', change: -0.5, reasoning: 'Stochastic RSI crossed below 80 while price tests 50 EMA. Momentum weakening but trend still intact.', indicators: { rsi: 52, macd: 'Neutral', volume: '0.9x Avg', ema20: 'Testing' }, timeframe: '1D', impact: 'Low' },
-  { id: 6, symbol: 'SBIN.NS', pattern: 'Trend Reversal', type: 'reversal', confidence: 85, risk: 'High', price: '820.15', change: 4.1, reasoning: 'Double bottom formation completed with neckline break. Volume confirmation present. Target: ₹880.', indicators: { rsi: 58, macd: 'Bullish Cross', volume: '2.2x Avg', ema20: 'Above' }, timeframe: '1D', impact: 'High' },
-  { id: 7, symbol: 'WIPRO.NS', pattern: 'Unusual Volume', type: 'volume', confidence: 89, risk: 'Medium', price: '460.50', change: 5.2, reasoning: 'Volume surge 4.5x average with price holding above VWAP. Potential block deal activity. Smart money entering.', indicators: { rsi: 64, macd: 'Bullish', volume: '4.5x Avg', ema20: 'Above' }, timeframe: '15m', impact: 'High' },
-  { id: 8, symbol: 'BHARTIARTL.NS', pattern: 'Bullish Engulfing', type: 'reversal', confidence: 76, risk: 'Low', price: '1540.80', change: 2.8, reasoning: 'Bullish engulfing candle at key support zone. Previous bearish trend showing exhaustion signals.', indicators: { rsi: 44, macd: 'Crossing', volume: '1.8x Avg', ema20: 'Below' }, timeframe: '1D', impact: 'Medium' },
-]
+function isNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function numberOr(value, fallback = 0) {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function inferType(value = '') {
+  const text = String(value).toLowerCase()
+  if (text.includes('break')) return 'breakout'
+  if (text.includes('volume') || text.includes('flow')) return 'volume'
+  if (text.includes('reversal') || text.includes('engulf')) return 'reversal'
+  if (text.includes('accum')) return 'accumulation'
+  return 'momentum'
+}
+
+function formatPrice(value) {
+  if (!isNumber(value)) return 'Live'
+  return Math.abs(value) >= 1000 ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : value.toFixed(4)
+}
+
+function riskLabel(value) {
+  const text = String(value || 'Medium')
+  if (text.toLowerCase().includes('low')) return 'Low'
+  if (text.toLowerCase().includes('high')) return 'High'
+  return 'Medium'
+}
+
+function opportunityFromVision(signal) {
+  const symbol = signal.detectedSymbol || signal.symbol
+  const hasVision = signal?.source !== 'initializing' && (signal.chartDetected || signal.signal || isNumber(signal.confidence))
+  if (!hasVision) return null
+  const pattern = signal.candlePatterns?.[0] || signal.breakoutAlert || signal.signal || 'Visible chart scan'
+  return {
+    id: `vision-${signal.updatedAt || signal.lastProcessedFrameTimestamp || 'live'}`,
+    symbol: symbol || 'ACTIVE SCREEN',
+    pattern,
+    type: inferType(pattern),
+    confidence: numberOr(signal.confidence, 0),
+    risk: riskLabel(signal.riskLevel),
+    price: formatPrice(signal.entryPrice),
+    change: 0,
+    reasoning: signal.reasons?.[0] || signal.aiExplanation || `${signal.candleCount || 0} visible candles detected from the active screen.`,
+    indicators: {
+      trend: signal.trend || 'Pending',
+      candles: signal.candleCount ?? '--',
+      fps: isNumber(signal.captureFps) ? signal.captureFps.toFixed(1) : '--',
+      source: signal.sourceKind || 'screen',
+    },
+    timeframe: signal.detectedTimeframe || 'LIVE',
+  }
+}
+
+function opportunityFromBackend(stock, index) {
+  const symbol = stock.symbol || stock.fullSymbol
+  if (!symbol) return null
+  const pattern = stock.category || stock.recommendation || stock.signal || stock.momentum || 'Live opportunity'
+  return {
+    id: `${symbol}-${pattern}-${index}`,
+    symbol,
+    pattern,
+    type: inferType(pattern),
+    confidence: numberOr(stock.score ?? stock.momentumScore, 0),
+    risk: riskLabel(stock.risk),
+    price: formatPrice(stock.price),
+    change: numberOr(stock.change_percent ?? stock.change, 0),
+    reasoning: stock.aiAnalysis || [stock.recommendation, stock.sentiment, stock.trend].filter(Boolean).join(' / ') || 'Backend opportunity scan returned this symbol.',
+    indicators: stock.indicators || {
+      trend: stock.trend || '--',
+      sentiment: stock.sentiment || '--',
+      rsi: stock.rsi ?? '--',
+      score: stock.score ?? '--',
+    },
+    timeframe: stock.timeframe || 'LIVE',
+  }
+}
 
 function ConfidenceBar({ value }) {
   const color = value >= 85 ? 'var(--positive)' : value >= 70 ? 'var(--accent-primary)' : 'var(--color-neon-orange)'
   return (
     <div className="scanner-confidence-bar">
-      <div className="scanner-confidence-fill" style={{ width: `${value}%`, background: color }} />
+      <div className="scanner-confidence-fill" style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: color }} />
     </div>
   )
 }
 
 function ScannerCard({ signal, onAnalyze, onOpenChart }) {
   const [expanded, setExpanded] = useState(false)
-  const isUp = signal.change > 0
+  const isUp = signal.change >= 0
 
   return (
     <motion.div
@@ -56,22 +123,22 @@ function ScannerCard({ signal, onAnalyze, onOpenChart }) {
             {isUp ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
           </div>
           <div>
-            <h4>{signal.symbol.replace('.NS', '')}</h4>
-            <span className="scanner-price mono">₹{signal.price}</span>
+            <h4>{signal.symbol.replace('.NS', '').replace('.BO', '')}</h4>
+            <span className="scanner-price mono">{signal.price}</span>
           </div>
         </div>
 
         <div className="scanner-card-pattern">
           <span className="scanner-pattern-name">{signal.pattern}</span>
           <span className={`scanner-change mono ${isUp ? 'up' : 'down'}`}>
-            {isUp ? '+' : ''}{signal.change}%
+            {isUp ? '+' : ''}{signal.change.toFixed(2)}%
           </span>
         </div>
 
         <div className="scanner-card-metrics">
           <div className="scanner-metric">
             <Cpu size={11} />
-            <span className="mono">{signal.confidence}%</span>
+            <span className="mono">{Math.round(signal.confidence)}%</span>
             <ConfidenceBar value={signal.confidence} />
           </div>
           <div className="scanner-meta-row">
@@ -107,7 +174,7 @@ function ScannerCard({ signal, onAnalyze, onOpenChart }) {
               {Object.entries(signal.indicators).map(([key, val]) => (
                 <div key={key} className="scanner-indicator-chip">
                   <span className="scanner-indicator-label">{key.toUpperCase()}</span>
-                  <span className="scanner-indicator-value mono">{val}</span>
+                  <span className="scanner-indicator-value mono">{String(val)}</span>
                 </div>
               ))}
             </div>
@@ -130,24 +197,25 @@ function ScannerCard({ signal, onAnalyze, onOpenChart }) {
 export default function AIScanner() {
   const [activeFilter, setActiveFilter] = useState('all')
   const [scanning, setScanning] = useState(false)
-  const [scanCount, setScanCount] = useState(8452)
   const { spawnWindow } = useOSStore()
-  const { trendingStocks, fetchOpportunities } = useSentimentStore()
+  const { trendingStocks, fetchOpportunities, opportunitySummary } = useSentimentStore()
+  const currentSignal = useSignalStore((state) => state.currentSignal)
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setScanCount(prev => prev + Math.floor(Math.random() * 12))
-    }, 3000)
-    return () => clearInterval(interval)
-  }, [])
+  const signals = useMemo(() => {
+    return [
+      opportunityFromVision(currentSignal),
+      ...trendingStocks.map(opportunityFromBackend),
+    ].filter(Boolean)
+  }, [currentSignal, trendingStocks])
 
-  const handleScan = useCallback(() => {
+  const handleScan = useCallback(async () => {
     setScanning(true)
-    fetchOpportunities()
-    setTimeout(() => setScanning(false), 2500)
+    await fetchOpportunities()
+    setScanning(false)
   }, [fetchOpportunities])
 
   const handleOpenChart = (signal) => {
+    if (signal.symbol === 'ACTIVE SCREEN') return
     spawnWindow('chart', { symbol: signal.symbol })
   }
 
@@ -155,9 +223,10 @@ export default function AIScanner() {
     spawnWindow('signals', { symbol: signal.symbol, title: `AI Analysis: ${signal.symbol}` })
   }
 
-  const filteredSignals = MOCK_PATTERNS.filter(
-    s => activeFilter === 'all' || s.type === activeFilter
+  const filteredSignals = signals.filter(
+    (signal) => activeFilter === 'all' || signal.type === activeFilter
   )
+  const scanCount = opportunitySummary?.totalScanned || signals.length || currentSignal.candleCount || 0
 
   return (
     <section className="scanner-window">
@@ -197,6 +266,20 @@ export default function AIScanner() {
 
       <div className="scanner-results">
         <AnimatePresence mode="popLayout">
+          {filteredSignals.length === 0 && (
+            <motion.div className="scanner-card" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+              <div className="scanner-card-header">
+                <div className="scanner-card-symbol">
+                  <div className="scanner-direction-icon"><Eye size={16} /></div>
+                  <div>
+                    <h4>NO LIVE SCANS</h4>
+                    <span className="scanner-price mono">Waiting for backend data</span>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          )}
+
           {filteredSignals.map(signal => (
             <ScannerCard
               key={signal.id}

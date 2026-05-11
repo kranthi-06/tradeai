@@ -1,24 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Command, LayoutTemplate, Palette, Save, SunMoon, Wifi, WifiOff, Gauge, Cpu, Clock, MonitorUp } from 'lucide-react'
-import { useMarketStore, useOSStore, useUIStore } from '../../store'
+import { useMarketStore, useOSStore, useSignalStore, useUIStore } from '../../store'
 import ThemePalette from './ThemePalette'
 
 const formatPrice = (p) => p != null ? Number(p).toFixed(2) : null
 const formatPercent = (p) => p != null ? `${Number(p) > 0 ? '+' : ''}${Number(p).toFixed(2)}%` : null
 const OVERLAY_DEEP_LINK = 'neurotrade://overlay'
-
-const fallbackSymbols = [
-  { symbol: 'NIFTY50', name: 'Nifty 50', price: 22450.10, change: 0.82 },
-  { symbol: 'RELIANCE', name: 'Reliance', price: 2954.20, change: 1.23 },
-  { symbol: 'BTCUSDT', name: 'Bitcoin', price: 68500.00, change: -1.52 },
-  { symbol: 'HDFCBANK', name: 'HDFC Bank', price: 1640.45, change: 0.54 },
-  { symbol: 'INFY', name: 'Infosys', price: 1480.90, change: -0.31 },
-  { symbol: 'TCS', name: 'TCS', price: 3950.25, change: 2.14 },
-  { symbol: 'EURUSD', name: 'EUR/USD', price: 1.0850, change: 0.11 },
-  { symbol: 'ETHUSDT', name: 'Ethereum', price: 3820.50, change: 2.45 },
-  { symbol: 'SENSEX', name: 'Sensex', price: 74250.80, change: 0.67 },
-  { symbol: 'GOLD', name: 'Gold', price: 72450.00, change: 0.34 },
-]
+const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)
 
 function TickerPrint({ stock }) {
   const previous = useRef(stock.price)
@@ -50,6 +38,7 @@ function TickerPrint({ stock }) {
 export default function OSTopStrip() {
   const { watchlist } = useMarketStore()
   const { backendConnected } = useUIStore()
+  const currentSignal = useSignalStore((state) => state.currentSignal)
   const {
     setCommandPaletteOpen,
     cycleTheme,
@@ -62,17 +51,25 @@ export default function OSTopStrip() {
   } = useOSStore()
   const [themeOpen, setThemeOpen] = useState(false)
   const [currentTime, setCurrentTime] = useState(new Date())
-  const [latency, setLatency] = useState(12)
 
   useEffect(() => {
     const clockInterval = setInterval(() => setCurrentTime(new Date()), 1000)
-    const latencyInterval = setInterval(() => setLatency(Math.floor(8 + Math.random() * 18)), 3000)
-    return () => { clearInterval(clockInterval); clearInterval(latencyInterval) }
+    return () => clearInterval(clockInterval)
   }, [])
 
-  const symbols = watchlist.length > 0 ? watchlist : fallbackSymbols
-  const loop = [...symbols, ...symbols, ...symbols]
+  const visionSymbol = currentSignal.detectedSymbol || currentSignal.symbol
+  const liveVisionSymbols = visionSymbol
+    ? [{
+        symbol: visionSymbol,
+        name: currentSignal.capturedWindowTitle || 'Active screen',
+        price: currentSignal.entryPrice,
+        change: null,
+      }]
+    : []
+  const symbols = watchlist.length > 0 ? watchlist : liveVisionSymbols
+  const loop = symbols.length > 0 ? [...symbols, ...symbols, ...symbols] : []
   const presets = useMemo(() => Object.values(workspacePresets), [workspacePresets])
+  const latency = isNumber(currentSignal.processingLatencyMs) ? `${currentSignal.processingLatencyMs.toFixed(0)}ms` : '--ms'
 
   const handleExportWorkspace = () => {
     const blob = new Blob([exportWorkspaceBundle()], { type: 'application/json' })
@@ -104,16 +101,18 @@ export default function OSTopStrip() {
 
         <div className="os-ticker-marquee">
           <div className="os-ticker-track">
-            {loop.map((stock, index) => (
-              <TickerPrint key={`${stock.symbol}-${index}`} stock={stock} />
-            ))}
+            {loop.length > 0
+              ? loop.map((stock, index) => (
+                  <TickerPrint key={`${stock.symbol}-${index}`} stock={stock} />
+                ))
+              : <span className="mono ticker-symbol">WAITING FOR LIVE SYMBOL</span>}
           </div>
         </div>
 
         <div className="os-strip-metrics">
           <div className="strip-metric" title="System Latency">
             <Gauge size={11} />
-            <span className={`mono ${latency > 20 ? 'text-warning' : 'text-good'}`}>{latency}ms</span>
+            <span className="mono text-good">{latency}</span>
           </div>
           <div className="strip-metric" title="AI Confidence">
             <Cpu size={11} />

@@ -1,6 +1,8 @@
 """
 Chart vision API routes for live desktop reading and screenshot analysis.
 """
+import os
+
 from fastapi import APIRouter, File, UploadFile
 from pydantic import BaseModel
 from typing import Dict, Optional
@@ -10,12 +12,21 @@ from app.core.realtime_bus import realtime_bus
 from app.core.websocket import ws_manager
 
 router = APIRouter(prefix="/vision", tags=["Chart Vision"])
+IS_DESKTOP_RUNTIME = os.getenv("NEUROTRADE_DESKTOP") == "1"
+
+
+async def _publish_channel(channel: str, payload: Dict):
+    if IS_DESKTOP_RUNTIME:
+        await ws_manager.broadcast(payload, channel)
+        return
+
+    published = await realtime_bus.publish(channel, payload)
+    if not published:
+        await ws_manager.broadcast(payload, channel)
 
 
 async def _publish_vision_frame(payload: Dict):
-    published = await realtime_bus.publish("vision", payload)
-    if not published:
-        await ws_manager.broadcast(payload, "vision")
+    await _publish_channel("vision", payload)
 
     vision_data = payload.get("vision", {})
     detected_sym = vision_data.get("detected_symbol") or vision_data.get("active_symbol")
@@ -36,9 +47,7 @@ async def _publish_vision_frame(payload: Dict):
             "data_freshness": "live",
         },
     }
-    published = await realtime_bus.publish("signals", signal_payload)
-    if not published:
-        await ws_manager.broadcast(signal_payload, "signals")
+    await _publish_channel("signals", signal_payload)
 
 
 vision_engine.set_stream_publisher(_publish_vision_frame)
@@ -63,21 +72,21 @@ async def get_vision_status():
 @router.post("/start")
 async def start_live_reading(payload: LiveReadingRequest):
     result = await vision_engine.start(payload.model_dump())
-    await realtime_bus.publish("vision", {"type": "vision_started", "config": payload.model_dump(), "result": result})
+    await _publish_channel("vision", {"type": "vision_started", "config": payload.model_dump(), "result": result})
     return result
 
 
 @router.post("/stop")
 async def stop_live_reading():
     result = await vision_engine.stop()
-    await realtime_bus.publish("vision", {"type": "vision_stopped", "result": result})
+    await _publish_channel("vision", {"type": "vision_stopped", "result": result})
     return result
 
 
 @router.get("/snapshot")
 async def analyze_snapshot():
     result = await vision_engine.next_signal()
-    await realtime_bus.publish("vision", {"type": "vision_snapshot", "payload": result})
+    await _publish_channel("vision", {"type": "vision_snapshot", "payload": result})
     return result
 
 
@@ -85,5 +94,5 @@ async def analyze_snapshot():
 async def analyze_upload(file: UploadFile = File(...)):
     image_bytes = await file.read()
     result = await vision_engine.analyze_image_bytes(image_bytes, filename=file.filename or "upload")
-    await realtime_bus.publish("vision", {"type": "vision_upload_analysis", "filename": file.filename or "upload", "payload": result})
+    await _publish_channel("vision", {"type": "vision_upload_analysis", "filename": file.filename or "upload", "payload": result})
     return result

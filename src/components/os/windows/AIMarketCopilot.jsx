@@ -5,7 +5,7 @@ import { sendAIChat } from '../../../services/api'
 
 const WELCOME_MSG = {
   role: 'assistant',
-  content: 'I\'m your Market OS copilot. I have full context of your workspace — open symbols, signals, sentiment, and news. Ask me anything:\n\n• "What\'s the risk profile for RELIANCE?"\n• "Should I enter TCS at current levels?"\n• "Explain the current market sentiment"\n• "Compare HDFCBANK vs ICICIBANK momentum"',
+  content: 'I use only the live workspace context available right now: detected screen symbols, vision signals, sentiment, and news. Ask about the active chart, current risk, visible momentum, or the latest detected signal.',
 }
 
 export default function AIMarketCopilot() {
@@ -34,12 +34,12 @@ export default function AIMarketCopilot() {
     try {
       const response = await sendAIChat(text, { source: 'copilot' })
       const aiContent = response?.response || response?.message || response?.reply ||
-        'I\'m analyzing the market context. The AI engine is processing your query — please ensure the backend is connected for full intelligence.'
+        'The AI engine is waiting for live backend context before it can answer with market intelligence.'
       setMessages(prev => [...prev, { role: 'assistant', content: aiContent }])
     } catch {
       setMessages(prev => [...prev, {
         role: 'assistant',
-        content: 'Connection to AI engine is being established. In the meantime, I can see your workspace context and market signals are streaming normally.',
+        content: 'Connection to the AI engine is not available yet. Live screen and market context will appear here once the backend is connected.',
       }])
     } finally {
       setLoading(false)
@@ -47,10 +47,10 @@ export default function AIMarketCopilot() {
   }
 
   const quickPrompts = [
-    'Market sentiment summary',
-    'Top 3 opportunities now',
-    'Risk analysis for portfolio',
-    'Explain current AI signals',
+    'Explain the active chart',
+    'Summarize current risk',
+    'What signal is visible now?',
+    'Show latest live context',
   ]
 
   return (
@@ -112,7 +112,7 @@ export default function AIMarketCopilot() {
           ref={inputRef}
           value={input}
           onChange={e => setInput(e.target.value)}
-          placeholder="Ask about any stock, signal, or strategy..."
+          placeholder="Ask about the active chart or live signal..."
           disabled={loading}
         />
         <button type="submit" title="Send" disabled={loading || !input.trim()}>

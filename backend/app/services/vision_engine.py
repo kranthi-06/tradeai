@@ -57,6 +57,20 @@ IGNORED_WINDOW_HINTS = (
     "python",
 )
 
+BROWSER_PROCESS_HINTS = (
+    "chrome.exe",
+    "msedge.exe",
+    "firefox.exe",
+    "brave.exe",
+    "opera.exe",
+    "vivaldi.exe",
+)
+
+BROWSER_CLASS_HINTS = (
+    "chrome_widgetwin",
+    "mozilla",
+)
+
 SYMBOL_STOPWORDS = {
     "OPEN",
     "HIGH",
@@ -222,6 +236,7 @@ class ChartVisionEngine:
         self.capture_count = 0
         self.last_source_debug = {}
         self.last_vision = {}
+        self._last_good_window_source = None
         self._last_text_fields = None
         self._last_text_source_key = None
 
@@ -445,6 +460,8 @@ class ChartVisionEngine:
                     "capture_reason": source.get("capture_reason"),
                     "active_window_title": source.get("active_window_title"),
                     "captured_window_title": source.get("captured_window_title"),
+                    "captured_process_name": source.get("captured_process_name"),
+                    "captured_class_name": source.get("captured_class_name"),
                     "monitor_source": source.get("monitor_source"),
                     "capture_fps": round(self.capture_fps, 2),
                     "capture_bounds": source.get("bbox"),
@@ -464,11 +481,12 @@ class ChartVisionEngine:
     def _select_capture_source(self, screen) -> Dict:
         if self.region:
             bbox = self._normalize_region(self.region, screen)
+            foreground = self._foreground_window_info()
             return {
                 "bbox": bbox,
                 "source_kind": "selected_region",
                 "capture_reason": "configured_region",
-                "active_window_title": self._foreground_window_info().get("title") if self._foreground_window_info() else None,
+                "active_window_title": foreground.get("title") if foreground else None,
                 "captured_window_title": "Selected chart region",
                 "monitor_source": self._monitor_label_for_rect(screen, bbox),
                 "source_key": f"region:{bbox}",
@@ -478,24 +496,30 @@ class ChartVisionEngine:
         active_title = foreground.get("title") if foreground else None
 
         if self.mode in {"active_window", "focused_window", "window"}:
-            if foreground and self._is_candidate_capture_window(foreground):
-                return self._window_capture_source(screen, foreground, "foreground_trading_window", active_title)
+            if foreground and self._is_captureable_window(foreground):
+                reason = "foreground_trading_window" if self._looks_like_trading_window(foreground) else "foreground_visible_window"
+                return self._window_capture_source(screen, foreground, reason, active_title)
 
             if foreground and self._is_ignored_window(foreground):
+                candidates = self._enumerate_capture_windows()
+                if candidates:
+                    return self._window_capture_source(screen, candidates[0], "topmost_visible_window_behind_overlay", active_title)
+
                 if self._last_good_window_source:
                     cached = dict(self._last_good_window_source)
                     cached["active_window_title"] = active_title
-                    cached["capture_reason"] = "overlay_active_using_last_trading_window"
+                    cached["capture_reason"] = "overlay_active_using_last_visible_window"
                     return cached
 
-                candidates = self._enumerate_trading_windows()
+            if foreground:
+                candidates = self._enumerate_capture_windows()
                 if candidates:
-                    return self._window_capture_source(screen, candidates[0], "visible_trading_window", active_title)
+                    return self._window_capture_source(screen, candidates[0], "topmost_visible_window", active_title)
 
             if not foreground:
-                candidates = self._enumerate_trading_windows()
+                candidates = self._enumerate_capture_windows()
                 if candidates:
-                    return self._window_capture_source(screen, candidates[0], "visible_trading_window", active_title)
+                    return self._window_capture_source(screen, candidates[0], "topmost_visible_window", active_title)
 
         if foreground:
             rect = foreground.get("rect")
@@ -539,6 +563,8 @@ class ChartVisionEngine:
             "capture_reason": reason,
             "active_window_title": active_title or info.get("title"),
             "captured_window_title": info.get("title"),
+            "captured_process_name": info.get("process_name"),
+            "captured_class_name": info.get("class_name"),
             "monitor_source": self._monitor_label_for_rect(screen, bbox),
             "source_key": f"window:{info.get('hwnd')}:{info.get('title')}:{bbox}",
         }
@@ -638,12 +664,33 @@ class ChartVisionEngine:
             user32.GetWindowTextW(hwnd, buffer, len(buffer))
             title = buffer.value.strip()
 
+            class_buffer = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(hwnd, class_buffer, len(class_buffer))
+            class_name = class_buffer.value.strip()
+
             rect = wintypes.RECT()
             if not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
                 return None
 
+            rect_source = "window_rect"
+            try:
+                frame_rect = wintypes.RECT()
+                result = ctypes.windll.dwmapi.DwmGetWindowAttribute(
+                    hwnd,
+                    9,  # DWMWA_EXTENDED_FRAME_BOUNDS
+                    ctypes.byref(frame_rect),
+                    ctypes.sizeof(frame_rect),
+                )
+                if result == 0 and frame_rect.right > frame_rect.left and frame_rect.bottom > frame_rect.top:
+                    rect = frame_rect
+                    rect_source = "extended_frame"
+            except Exception:
+                pass
+
             pid = wintypes.DWORD()
             user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            process_path = self._process_path_for_pid(int(pid.value))
+            process_name = Path(process_path).name.lower() if process_path else None
             width = int(rect.right - rect.left)
             height = int(rect.bottom - rect.top)
             if width <= 0 or height <= 0:
@@ -652,6 +699,9 @@ class ChartVisionEngine:
             return {
                 "hwnd": int(hwnd),
                 "pid": int(pid.value),
+                "process_name": process_name,
+                "process_path": process_path,
+                "class_name": class_name,
                 "title": title,
                 "rect": {
                     "left": int(rect.left),
@@ -662,11 +712,36 @@ class ChartVisionEngine:
                     "height": height,
                 },
                 "area": width * height,
+                "rect_source": rect_source,
             }
         except Exception:
             return None
 
-    def _enumerate_trading_windows(self) -> List[Dict]:
+    @staticmethod
+    def _process_path_for_pid(pid: int) -> Optional[str]:
+        if os.name != "nt" or not pid:
+            return None
+        try:
+            from ctypes import wintypes
+
+            kernel32 = ctypes.windll.kernel32
+            process_query_limited_information = 0x1000
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            handle = kernel32.OpenProcess(process_query_limited_information, False, pid)
+            if not handle:
+                return None
+            try:
+                size = wintypes.DWORD(1024)
+                buffer = ctypes.create_unicode_buffer(size.value)
+                if kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                    return buffer.value
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return None
+        return None
+
+    def _enumerate_capture_windows(self) -> List[Dict]:
         if os.name != "nt":
             return []
         windows: List[Dict] = []
@@ -675,7 +750,7 @@ class ChartVisionEngine:
 
             def callback(hwnd, _lparam):
                 info = self._window_info(hwnd)
-                if info and self._is_candidate_capture_window(info):
+                if info and self._is_captureable_window(info):
                     windows.append(info)
                 return True
 
@@ -683,30 +758,40 @@ class ChartVisionEngine:
         except Exception:
             return []
 
-        windows.sort(
-            key=lambda item: (
-                1 if self._looks_like_trading_title(item.get("title", "")) else 0,
-                item.get("area", 0),
-            ),
-            reverse=True,
-        )
         return windows
 
-    def _is_candidate_capture_window(self, info: Dict) -> bool:
-        title = info.get("title") or ""
+    def _enumerate_trading_windows(self) -> List[Dict]:
+        return [window for window in self._enumerate_capture_windows() if self._looks_like_trading_window(window)]
+
+    def _is_captureable_window(self, info: Dict) -> bool:
         rect = info.get("rect") or {}
         return (
-            bool(title)
-            and not self._is_ignored_window(info)
+            not self._is_ignored_window(info)
             and int(rect.get("width", 0)) >= 320
             and int(rect.get("height", 0)) >= 240
-            and self._looks_like_trading_title(title)
+            and (bool(info.get("title")) or self._is_browser_window(info))
+        )
+
+    def _is_candidate_capture_window(self, info: Dict) -> bool:
+        return self._is_captureable_window(info) and self._looks_like_trading_window(info)
+
+    def _looks_like_trading_window(self, info: Dict) -> bool:
+        return self._looks_like_trading_title(info.get("title", "")) or self._is_browser_window(info)
+
+    @staticmethod
+    def _is_browser_window(info: Dict) -> bool:
+        process = str(info.get("process_name") or "").lower()
+        class_name = str(info.get("class_name") or "").lower()
+        return (
+            any(hint in process for hint in BROWSER_PROCESS_HINTS)
+            or any(hint in class_name for hint in BROWSER_CLASS_HINTS)
         )
 
     @staticmethod
     def _is_ignored_window(info: Dict) -> bool:
         title = str(info.get("title") or "").lower()
-        return any(hint in title for hint in IGNORED_WINDOW_HINTS)
+        process = str(info.get("process_name") or "").lower()
+        return any(hint in title for hint in IGNORED_WINDOW_HINTS) or any(hint in process for hint in IGNORED_WINDOW_HINTS)
 
     @staticmethod
     def _looks_like_trading_title(title: str) -> bool:

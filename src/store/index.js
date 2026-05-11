@@ -9,16 +9,7 @@ import {
 } from '../services/api'
 import { THEME_IDS } from '../theme/themes'
 
-const watchlistUniverse = [
-  'RELIANCE.NS',
-  'TCS.NS',
-  'INFY.NS',
-  'HDFCBANK.NS',
-  'ICICIBANK.NS',
-  'WIPRO.NS',
-  'SBIN.NS',
-  'BHARTIARTL.NS',
-]
+const watchlistUniverse = []
 
 const signalSeed = {
   signal: null,
@@ -141,7 +132,7 @@ function mergeUniqueStocks(groups) {
 }
 
 export const useMarketStore = create((set, get) => ({
-  activeSymbol: 'RELIANCE.NS',
+  activeSymbol: null,
   activeTimeframe: '1d',
   marketData: null,
   livePrice: null,
@@ -164,6 +155,11 @@ export const useMarketStore = create((set, get) => ({
   setWatchlist: (watchlist) => set({ watchlist }),
 
   fetchWatchlistData: async () => {
+    if (watchlistUniverse.length === 0) {
+      set({ watchlist: [] })
+      return
+    }
+
     const data = await fetchWatchlist(watchlistUniverse)
     if (!data?.stocks) return
 
@@ -183,6 +179,11 @@ export const useMarketStore = create((set, get) => ({
 
   fetchSignal: async () => {
     const { activeSymbol, activeTimeframe } = get()
+    if (!activeSymbol) {
+      set({ isLoading: false })
+      return
+    }
+
     set({ isLoading: true })
 
     const data = await fetchLiveSignal(activeSymbol, activeTimeframe)
@@ -271,7 +272,10 @@ export const useSignalStore = create((set) => ({
                 signal: nextSignal.signal,
                 confidence: nextSignal.confidence,
                 price: nextSignal.entryPrice,
+                symbol: nextSignal.detectedSymbol || nextSignal.symbol,
+                detectedSymbol: nextSignal.detectedSymbol,
                 source: nextSignal.source,
+                updatedAt: nextSignal.updatedAt,
               },
             ]
           : state.signalHistory,
@@ -298,7 +302,10 @@ export const useSignalStore = create((set) => ({
                 signal: nextSignal.signal,
                 confidence: nextSignal.confidence,
                 price: nextSignal.entryPrice,
+                symbol: nextSignal.detectedSymbol || nextSignal.symbol,
+                detectedSymbol: nextSignal.detectedSymbol,
                 source: nextSignal.source,
+                updatedAt: nextSignal.updatedAt,
               },
             ]
           : state.signalHistory,
@@ -427,24 +434,12 @@ export const useUIStore = create((set) => ({
 
 const defaultWindows = [
   {
-    id: 'chart-BTCUSDT',
-    type: 'chart',
-    title: 'BTCUSDT / TradingView',
-    symbol: 'BTCUSDT',
-    x: 24,
-    y: 72,
-    width: 760,
-    height: 520,
-    z: 10,
-    minimized: false,
-  },
-  {
     id: 'neural-feed',
     type: 'signals',
     title: 'Neural Signal Feed',
-    x: 812,
+    x: 24,
     y: 72,
-    width: 420,
+    width: 520,
     height: 520,
     z: 11,
     minimized: false,
@@ -569,7 +564,8 @@ export const useOSStore = create(
 
       spawnWindow: (type, payload = {}) =>
         set((state) => {
-          const symbol = payload.symbol || 'RELIANCE.NS'
+          const liveSymbol = useSignalStore.getState().currentSignal.detectedSymbol || useSignalStore.getState().currentSignal.symbol
+          const symbol = payload.symbol || liveSymbol || 'ACTIVE SCREEN'
           const id = payload.id || `${type}-${symbol}-${Date.now()}`
           const existing = state.windows.find((item) => item.id === id)
           if (existing) {
