@@ -25,6 +25,27 @@ function normalizeApiPath(path = '') {
   return path.replace(/^\/api\/v\d+(?=\/|$)/, '') || '/'
 }
 
+const inflightRequests = new Map()
+const responseCache = new Map()
+
+const CACHE_TTL_BY_PATH = [
+  [/^\/status$|^\/live$/, 5000],
+  [/^\/market\/watchlist/, 10000],
+  [/^\/news\//, 30000],
+  [/^\/opportunities\//, 20000],
+  [/^\/vision\/status$/, 1000],
+]
+
+function cacheTtlFor(path, method) {
+  if (method !== 'GET') return 0
+  const match = CACHE_TTL_BY_PATH.find(([pattern]) => pattern.test(path))
+  return match ? match[1] : 0
+}
+
+function requestKey(method, url, body) {
+  return `${method}:${url}:${body || ''}`
+}
+
 function getConfiguredBackendOrigin() {
   const apiUrl = import.meta.env.VITE_API_URL?.replace(/\/$/, '')
   if (apiUrl && !(isVercelHost() && isKnownBrokenBackend(apiUrl))) return apiUrl.replace(/\/api\/v\d+$/, '')
@@ -80,16 +101,36 @@ export function supportsWebSocketStream() {
 
 /** Generic fetch wrapper with error handling */
 async function fetchApi(path, options = {}) {
-  const { __forceSameOrigin, ...fetchOptions } = options
+  const { __forceSameOrigin, timeoutMs = 12000, ...fetchOptions } = options
   const base = __forceSameOrigin ? '/api/v1' : getApiBase()
   const normalizedPath = normalizeApiPath(path)
   const url = `${base}${normalizedPath}`
+  const method = (fetchOptions.method || 'GET').toUpperCase()
+  const key = requestKey(method, url, fetchOptions.body)
+  const ttl = cacheTtlFor(normalizedPath, method)
+  const cached = responseCache.get(key)
 
-  try {
-    const response = await fetch(url, {
-      headers: { 'Content-Type': 'application/json', ...(fetchOptions.headers || {}) },
-      ...fetchOptions,
-    })
+  if (cached && Date.now() - cached.timestamp < ttl) {
+    return cached.data
+  }
+
+  if (inflightRequests.has(key)) {
+    return inflightRequests.get(key)
+  }
+
+  const request = (async () => {
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => controller.abort(), timeoutMs)
+    let response
+    try {
+      response = await fetch(url, {
+        headers: { 'Content-Type': 'application/json', ...(fetchOptions.headers || {}) },
+        signal: fetchOptions.signal || controller.signal,
+        ...fetchOptions,
+      })
+    } finally {
+      window.clearTimeout(timeout)
+    }
 
     if (!response.ok) {
       if (response.status === 404 && base !== '/api/v1') {
@@ -106,13 +147,25 @@ async function fetchApi(path, options = {}) {
       return null
     }
 
-    return await response.json()
+    const data = await response.json()
+    if (ttl > 0) {
+      responseCache.set(key, { data, timestamp: Date.now() })
+    }
+    return data
+  })()
+
+  inflightRequests.set(key, request)
+
+  try {
+    return await request
   } catch (error) {
     if (!__forceSameOrigin && base !== '/api/v1') {
       return fetchApi(normalizedPath, { ...fetchOptions, __forceSameOrigin: true })
     }
     console.warn(`API request failed: ${path}`, error.message)
     return null
+  } finally {
+    inflightRequests.delete(key)
   }
 }
 

@@ -260,6 +260,69 @@
   flex-shrink: 0;
 }
 
+.ov-diagnostics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  color: #8ea0b8;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.ov-diagnostics-grid span,
+.ov-pipeline-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ov-diagnostics-grid svg {
+  color: #00f0ff;
+  flex-shrink: 0;
+}
+
+.ov-pipeline-row,
+.ov-context-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  color: #66748a;
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+}
+
+.ov-pipeline-row span,
+.ov-context-row span {
+  padding: 2px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.ov-context-row {
+  flex-wrap: wrap;
+  color: #8ea0b8;
+}
+
+.ov-pipeline-row .ok {
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.22);
+}
+
+.ov-pipeline-row .warn {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.22);
+}
+
 .ov-body {
   padding: 0 12px;
   overflow: hidden;

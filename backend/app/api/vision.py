@@ -60,6 +60,7 @@ class LiveReadingRequest(BaseModel):
     stream_interval_seconds: float = 0.25
     symbol: Optional[str] = None
     timeframe: Optional[str] = None
+    strategy_mode: str = "scalping"
     ocr_interval_frames: int = 2
     yolo_interval_frames: int = 3
 

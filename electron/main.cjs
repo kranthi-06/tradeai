@@ -5,7 +5,7 @@ const path = require('path')
 
 const PROTOCOL = 'neurotrade'
 const OVERLAY_SEARCH = 'overlay=1'
-const OVERLAY_COMPACT_BOUNDS = { width: 390, height: 206 }
+const OVERLAY_COMPACT_BOUNDS = { width: 390, height: 246 }
 const OVERLAY_EXPANDED_BOUNDS = { width: 410, height: 720 }
 
 const isDev = !app.isPackaged && process.env.ELECTRON_RENDERER !== 'file'
@@ -225,7 +225,9 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      backgroundThrottling: true,
+      spellcheck: false,
     },
   })
 
@@ -279,7 +281,9 @@ function createOverlayWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      backgroundThrottling: false,
+      spellcheck: false,
     },
   })
 
@@ -392,26 +396,36 @@ app.on('before-quit', () => {
   stopVisionBackend()
 })
 
-ipcMain.handle('window:minimize', () => overlayWindow?.minimize())
-ipcMain.handle('window:close', () => overlayWindow?.close())
-ipcMain.handle('window:open-overlay', () => {
+function handleIpc(channel, handler) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    const senderWindow = BrowserWindow.fromWebContents(event.sender)
+    if (!senderWindow || senderWindow.isDestroyed()) {
+      throw new Error('Invalid IPC sender')
+    }
+    return handler(event, ...args)
+  })
+}
+
+handleIpc('window:minimize', () => overlayWindow?.minimize())
+handleIpc('window:close', () => overlayWindow?.close())
+handleIpc('window:open-overlay', () => {
   openOverlayAndStartVision()
   return true
 })
-ipcMain.handle('window:toggle-always-on-top', () => {
+handleIpc('window:toggle-always-on-top', () => {
   if (!overlayWindow) return false
   const nextValue = !overlayWindow.isAlwaysOnTop()
   overlayWindow.setAlwaysOnTop(nextValue, 'screen-saver')
   return nextValue
 })
-ipcMain.handle('window:set-click-through', (_event, enabled) => {
+handleIpc('window:set-click-through', (_event, enabled) => {
   if (!overlayWindow) return false
   clickThrough = Boolean(enabled)
   overlayWindow.setIgnoreMouseEvents(clickThrough, { forward: true })
   return clickThrough
 })
-ipcMain.handle('window:set-overlay-compact', (_event, compact) => setOverlayCompact(compact))
-ipcMain.handle('window:get-runtime-status', async () => ({
+handleIpc('window:set-overlay-compact', (_event, compact) => setOverlayCompact(Boolean(compact)))
+handleIpc('window:get-runtime-status', async () => ({
   desktop: true,
   backendUrl,
   backendRunning: Boolean(backendProcess && !backendProcess.killed),
@@ -419,11 +433,11 @@ ipcMain.handle('window:get-runtime-status', async () => ({
   overlayCompact,
 }))
 
-ipcMain.handle('vision:start-live-reading', async () => {
+handleIpc('vision:start-live-reading', async () => {
   return startLiveVisionReading()
 })
 
-ipcMain.handle('vision:stop-live-reading', async () => {
+handleIpc('vision:stop-live-reading', async () => {
   const status = await backendRequest('/api/v1/vision/stop', { method: 'POST' })
   broadcastReadingState(false, status)
   return status
@@ -447,9 +461,10 @@ async function startLiveVisionReading() {
     body: JSON.stringify({
       mode: 'active_window',
       monitor: 1,
-      stream_interval_seconds: 0.25,
-      ocr_interval_frames: 2,
-      yolo_interval_frames: 3,
+      stream_interval_seconds: 0.2,
+      ocr_interval_frames: 3,
+      yolo_interval_frames: 4,
+      strategy_mode: process.env.NEUROTRADE_STRATEGY_MODE || 'scalping',
     }),
   })
   broadcastReadingState(true, status)

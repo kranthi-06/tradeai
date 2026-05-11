@@ -1,16 +1,36 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+const CHANNELS = new Set([
+  'window:minimize',
+  'window:close',
+  'window:open-overlay',
+  'window:toggle-always-on-top',
+  'window:set-click-through',
+  'window:set-overlay-compact',
+  'window:get-runtime-status',
+  'vision:start-live-reading',
+  'vision:stop-live-reading',
+])
+
+function invoke(channel, ...args) {
+  if (!CHANNELS.has(channel)) {
+    return Promise.reject(new Error(`Blocked IPC channel: ${channel}`))
+  }
+  return ipcRenderer.invoke(channel, ...args)
+}
+
 contextBridge.exposeInMainWorld('neuroTrade', {
-  minimize: () => ipcRenderer.invoke('window:minimize'),
-  close: () => ipcRenderer.invoke('window:close'),
-  openOverlay: () => ipcRenderer.invoke('window:open-overlay'),
-  toggleAlwaysOnTop: () => ipcRenderer.invoke('window:toggle-always-on-top'),
-  setClickThrough: (enabled) => ipcRenderer.invoke('window:set-click-through', enabled),
-  setOverlayCompact: (compact) => ipcRenderer.invoke('window:set-overlay-compact', compact),
-  getRuntimeStatus: () => ipcRenderer.invoke('window:get-runtime-status'),
-  startLiveReading: () => ipcRenderer.invoke('vision:start-live-reading'),
-  stopLiveReading: () => ipcRenderer.invoke('vision:stop-live-reading'),
+  minimize: () => invoke('window:minimize'),
+  close: () => invoke('window:close'),
+  openOverlay: () => invoke('window:open-overlay'),
+  toggleAlwaysOnTop: () => invoke('window:toggle-always-on-top'),
+  setClickThrough: (enabled) => invoke('window:set-click-through', Boolean(enabled)),
+  setOverlayCompact: (compact) => invoke('window:set-overlay-compact', Boolean(compact)),
+  getRuntimeStatus: () => invoke('window:get-runtime-status'),
+  startLiveReading: () => invoke('vision:start-live-reading'),
+  stopLiveReading: () => invoke('vision:stop-live-reading'),
   onLiveReadingState: (callback) => {
+    if (typeof callback !== 'function') return () => {}
     const listener = (_event, payload) => callback(payload)
     ipcRenderer.on('vision:reading-state', listener)
     return () => ipcRenderer.removeListener('vision:reading-state', listener)

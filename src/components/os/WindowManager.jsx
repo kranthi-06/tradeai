@@ -1,33 +1,38 @@
-import { memo, useState } from 'react'
+import { Suspense, lazy, memo, useMemo, useState } from 'react'
 import { Rnd } from 'react-rnd'
-import { Maximize2, Minus, PanelLeft, PanelRight, Square, X, Brain } from 'lucide-react'
+import { Maximize2, Minus, PanelLeft, PanelRight, Square, X } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { useOSStore } from '../../store'
-import MarketOpportunities from '../MarketOpportunities'
-import Watchlist from '../Watchlist'
-import AIMarketCopilot from './windows/AIMarketCopilot'
-import NeuralSignalFeed from './windows/NeuralSignalFeed'
-import TradingViewSurface from './windows/TradingViewSurface'
-import LiveNewsEngine from './windows/LiveNewsEngine'
-import AIScanner from './windows/AIScanner'
-import SentimentEngine from './windows/SentimentEngine'
-import TradeTerminal from './windows/TradeTerminal'
-import XAIModal from './windows/XAIModal'
-import FloatingPanels from './FloatingPanels'
+
+const MarketOpportunities = lazy(() => import('../MarketOpportunities'))
+const Watchlist = lazy(() => import('../Watchlist'))
+const AIMarketCopilot = lazy(() => import('./windows/AIMarketCopilot'))
+const NeuralSignalFeed = lazy(() => import('./windows/NeuralSignalFeed'))
+const TradingViewSurface = lazy(() => import('./windows/TradingViewSurface'))
+const LiveNewsEngine = lazy(() => import('./windows/LiveNewsEngine'))
+const AIScanner = lazy(() => import('./windows/AIScanner'))
+const SentimentEngine = lazy(() => import('./windows/SentimentEngine'))
+const TradeTerminal = lazy(() => import('./windows/TradeTerminal'))
+const XAIModal = lazy(() => import('./windows/XAIModal'))
+const FloatingPanels = lazy(() => import('./FloatingPanels'))
 
 const spring = { type: 'spring', stiffness: 300, damping: 30 }
 
 const WindowContent = memo(function WindowContent({ windowState }) {
-  if (windowState.type === 'chart') return <TradingViewSurface symbol={windowState.symbol} />
-  if (windowState.type === 'signals') return <NeuralSignalFeed />
-  if (windowState.type === 'watchlist') return <Watchlist />
-  if (windowState.type === 'opportunities') return <MarketOpportunities />
-  if (windowState.type === 'copilot') return <AIMarketCopilot />
-  if (windowState.type === 'news') return <LiveNewsEngine />
-  if (windowState.type === 'scanner') return <AIScanner />
-  if (windowState.type === 'sentiment') return <SentimentEngine />
-  if (windowState.type === 'terminal') return <TradeTerminal />
-  return <NeuralSignalFeed />
+  return (
+    <Suspense fallback={<div className="window-loading mono">Loading module...</div>}>
+      {windowState.type === 'chart' && <TradingViewSurface symbol={windowState.symbol} />}
+      {windowState.type === 'signals' && <NeuralSignalFeed />}
+      {windowState.type === 'watchlist' && <Watchlist />}
+      {windowState.type === 'opportunities' && <MarketOpportunities />}
+      {windowState.type === 'copilot' && <AIMarketCopilot />}
+      {windowState.type === 'news' && <LiveNewsEngine />}
+      {windowState.type === 'scanner' && <AIScanner />}
+      {windowState.type === 'sentiment' && <SentimentEngine />}
+      {windowState.type === 'terminal' && <TradeTerminal />}
+      {!WINDOW_TYPE_COLORS[windowState.type] && <NeuralSignalFeed />}
+    </Suspense>
+  )
 })
 
 const WINDOW_TYPE_COLORS = {
@@ -43,13 +48,21 @@ const WINDOW_TYPE_COLORS = {
 }
 
 export default function WindowManager() {
-  const { windows, activeWindowId, focusWindow, updateWindow, minimizeWindow, closeWindow, snapWindow, restoreWindow } = useOSStore()
-  const minimizedWindows = windows.filter((item) => item.minimized)
+  const windows = useOSStore((state) => state.windows)
+  const activeWindowId = useOSStore((state) => state.activeWindowId)
+  const focusWindow = useOSStore((state) => state.focusWindow)
+  const updateWindow = useOSStore((state) => state.updateWindow)
+  const minimizeWindow = useOSStore((state) => state.minimizeWindow)
+  const closeWindow = useOSStore((state) => state.closeWindow)
+  const snapWindow = useOSStore((state) => state.snapWindow)
+  const restoreWindow = useOSStore((state) => state.restoreWindow)
+  const minimizedWindows = useMemo(() => windows.filter((item) => item.minimized), [windows])
+  const visibleWindows = useMemo(() => windows.filter((item) => !item.minimized), [windows])
   const [xaiSignal, setXaiSignal] = useState(null)
 
   return (
     <main className="window-plane">
-      {windows.filter((item) => !item.minimized).map((windowState) => {
+      {visibleWindows.map((windowState) => {
         const active = activeWindowId === windowState.id
         const ledColor = WINDOW_TYPE_COLORS[windowState.type] || 'var(--accent-primary)'
 
@@ -119,7 +132,9 @@ export default function WindowManager() {
         )
       })}
 
-      <FloatingPanels />
+      <Suspense fallback={null}>
+        <FloatingPanels />
+      </Suspense>
 
       {minimizedWindows.length > 0 && (
         <div className="os-dock glass">
@@ -132,7 +147,11 @@ export default function WindowManager() {
         </div>
       )}
 
-      {xaiSignal && <XAIModal signal={xaiSignal} onClose={() => setXaiSignal(null)} />}
+      {xaiSignal && (
+        <Suspense fallback={null}>
+          <XAIModal signal={xaiSignal} onClose={() => setXaiSignal(null)} />
+        </Suspense>
+      )}
     </main>
   )
 }

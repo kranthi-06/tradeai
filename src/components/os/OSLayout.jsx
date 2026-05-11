@@ -1,32 +1,38 @@
-import { useState, useEffect } from 'react'
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { getBackendDiagnostics } from '../../services/api'
-import { useOSStore, useSignalStore, useUIStore } from '../../store'
+import { useOSStore } from '../../store'
 import MarketPulseProvider from './MarketPulseProvider'
 import WindowManager from './WindowManager'
 import OSSidebar from './OSSidebar'
 import OSTopStrip from './OSTopStrip'
-import GhostVisionAssistant from './GhostVisionAssistant'
 import CentralSignalStream from './CentralSignalStream'
-import CommandPalette from './CommandPalette'
 import SystemStatusLayer from './SystemStatusLayer'
 import { Terminal, Shield, Cpu, Activity, Zap } from 'lucide-react'
+
+const GhostVisionAssistant = lazy(() => import('./GhostVisionAssistant'))
+const CommandPalette = lazy(() => import('./CommandPalette'))
 
 function isDesktopRuntime() {
   return typeof window !== 'undefined' && Boolean(window.neuroTrade)
 }
 
 // System Boot Sequence Overlay
-function BootSequence({ onComplete }) {
+const PARTICLES = Array.from({ length: 14 }).map((_, index) => ({
+  id: index,
+  x: `${8 + ((index * 17) % 86)}%`,
+  y: `${10 + ((index * 29) % 78)}%`,
+}))
+
+const BootSequence = memo(function BootSequence({ onComplete }) {
   const [step, setStep] = useState(0)
-  
-  const steps = [
+
+  const steps = useMemo(() => [
     { label: 'INITIALIZING NEURO CORE...', icon: Cpu },
     { label: 'ESTABLISHING SECURE CONNECTION...', icon: Shield },
     { label: 'LOADING AI MODELS...', icon: Zap },
     { label: 'SYNCING MARKET DATA...', icon: Activity },
     { label: 'SYSTEM ONLINE', icon: Terminal, color: '#22c55e' }
-  ]
+  ], [])
 
   useEffect(() => {
     let currentStep = 0
@@ -38,9 +44,9 @@ function BootSequence({ onComplete }) {
         clearInterval(interval)
         setTimeout(onComplete, 800)
       }
-    }, 600)
+    }, 160)
     return () => clearInterval(interval)
-  }, [onComplete])
+  }, [onComplete, steps.length])
 
   const CurrentIcon = steps[step].icon
 
@@ -76,29 +82,30 @@ function BootSequence({ onComplete }) {
       </div>
     </motion.div>
   )
-}
+})
 
 export default function OSLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const [booting, setBooting] = useState(true)
-  const { backendConnected, checkBackendAndFetch } = useUIStore()
-  const { mode } = useOSStore()
-
-  useEffect(() => {
-    checkBackendAndFetch()
-    const interval = setInterval(checkBackendAndFetch, 30000)
-    return () => clearInterval(interval)
-  }, [checkBackendAndFetch])
+  const mode = useOSStore((state) => state.mode)
 
   useEffect(() => {
     const root = document.documentElement
+    let frame = null
     const updatePointerLight = (event) => {
-      root.style.setProperty('--cursor-x', `${event.clientX}px`)
-      root.style.setProperty('--cursor-y', `${event.clientY}px`)
+      if (frame) return
+      frame = window.requestAnimationFrame(() => {
+        root.style.setProperty('--cursor-x', `${event.clientX}px`)
+        root.style.setProperty('--cursor-y', `${event.clientY}px`)
+        frame = null
+      })
     }
 
     window.addEventListener('pointermove', updatePointerLight, { passive: true })
-    return () => window.removeEventListener('pointermove', updatePointerLight)
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      window.removeEventListener('pointermove', updatePointerLight)
+    }
   }, [])
 
   return (
@@ -126,13 +133,13 @@ export default function OSLayout() {
             <div className="os-grid" />
             <div className="ambient-noise" />
             <div className="ambient-particle-field">
-              {Array.from({ length: 26 }).map((_, index) => (
+              {PARTICLES.map((particle) => (
                 <span
-                  key={index}
+                  key={particle.id}
                   style={{
-                    '--i': index,
-                    '--x': `${8 + ((index * 17) % 86)}%`,
-                    '--y': `${10 + ((index * 29) % 78)}%`,
+                    '--i': particle.id,
+                    '--x': particle.x,
+                    '--y': particle.y,
                   }}
                 />
               ))}
@@ -151,8 +158,10 @@ export default function OSLayout() {
             </main>
           </div>
 
-          {isDesktopRuntime() && <GhostVisionAssistant />}
-          <CommandPalette />
+          <Suspense fallback={null}>
+            {isDesktopRuntime() && <GhostVisionAssistant />}
+            <CommandPalette />
+          </Suspense>
         </motion.div>
       )}
     </div>

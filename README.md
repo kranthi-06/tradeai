@@ -2,6 +2,25 @@
 
 Real-time AI trading vision assistant with a React market dashboard, Vercel-ready web deployment, Electron floating overlay, and FastAPI chart-vision backend.
 
+## Final Product Direction
+
+NeuroTrade AI is now treated as a completed institutional-grade autonomous cognitive trading intelligence platform. Future development should refine the system into a stable, low-latency, production-ready AI trading assistant rather than adding more speculative intelligence layers.
+
+Primary priorities:
+
+- System stability and long-session reliability.
+- Low CPU, RAM, GPU, and startup overhead.
+- Accurate active-window chart detection and screen reading.
+- Reliable OpenCV, YOLO, OCR, and frame-pipeline behavior.
+- Smooth realtime WebSocket synchronization.
+- Lightweight, always-on-top Electron overlay performance.
+- Conservative AI signal quality with fewer false positives.
+- Clear BUY/SELL/HOLD reasoning that avoids signal spam.
+- Clean modular architecture with production-safe governance.
+- Testing, packaging, deployment readiness, and UX polish.
+
+Future work should focus on refinement, optimization, reliability, validation, and real-world usability. The goal is for the launched app to feel like a professional institutional trading co-pilot: fast, stable, intelligent, trustworthy, and premium.
+
 ## What Is Implemented
 
 - React institutional trading dashboard with signal, technical, sentiment, opportunity, risk, alerts, backtesting, and chart-vision workspaces.

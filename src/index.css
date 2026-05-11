@@ -3234,3 +3234,34 @@ body.overlay-mode #root {
     grid-template-columns: 1fr;
   }
 }
+
+.app-loader,
+.window-loading,
+.app-fallback {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  color: var(--text-secondary);
+}
+
+.app-loader {
+  min-height: 100vh;
+  background: var(--bg-primary);
+}
+
+.window-loading {
+  min-height: 160px;
+  font-size: 12px;
+}
+
+.app-fallback {
+  gap: 10px;
+  min-height: 100vh;
+  padding: 24px;
+  text-align: center;
+  background: var(--bg-primary);
+}
+
+.app-fallback strong {
+  color: var(--text-primary);
+}
