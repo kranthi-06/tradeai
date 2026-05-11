@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, screen } = require('electron')
-const { spawn } = require('child_process')
+const { spawn, spawnSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')
 
@@ -75,13 +75,67 @@ function launchOverlayWhenReady() {
 }
 
 function registerProtocolHandler() {
+  let registered = false
   if (process.defaultApp) {
     const entry = process.argv[1] ? path.resolve(process.argv[1]) : path.resolve('.')
-    app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [entry])
+    registered = app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [entry])
+    writeRuntimeLog(`[protocol] electron default-app registration ${registered ? 'ok' : 'failed'}: ${process.execPath} ${entry}`)
+    registerProtocolHandlerInRegistry(process.execPath, [entry])
     return
   }
 
-  app.setAsDefaultProtocolClient(PROTOCOL)
+  registered = app.setAsDefaultProtocolClient(PROTOCOL)
+  writeRuntimeLog(`[protocol] app registration ${registered ? 'ok' : 'failed'}: ${process.execPath}`)
+  registerProtocolHandlerInRegistry(process.execPath)
+}
+
+function registerProtocolHandlerInRegistry(executable, extraArgs = []) {
+  if (process.platform !== 'win32' || !executable) {
+    return false
+  }
+
+  const launcher = writeProtocolLauncher(executable, extraArgs)
+  const command = launcher ? `"${launcher}" "%1"` : `"${executable}" "%1"`
+  const baseKey = `HKCU\\Software\\Classes\\${PROTOCOL}`
+  const commands = [
+    ['add', baseKey, '/ve', '/d', 'URL:NeuroTrade AI Overlay', '/f'],
+    ['add', baseKey, '/v', 'URL Protocol', '/d', '', '/f'],
+    ['add', `${baseKey}\\DefaultIcon`, '/ve', '/d', `"${executable}",0`, '/f'],
+    ['add', `${baseKey}\\shell\\open\\command`, '/ve', '/d', command, '/f'],
+  ]
+
+  try {
+    for (const args of commands) {
+      const result = spawnSync('reg.exe', args, { windowsHide: true })
+      if (result.status !== 0) {
+        writeRuntimeLog(`[protocol] registry command failed: reg ${args.join(' ')}`)
+        return false
+      }
+    }
+    writeRuntimeLog(`[protocol] registry handler registered: ${command}`)
+    return true
+  } catch (error) {
+    writeRuntimeLog(`[protocol] registry registration failed: ${error.message}`)
+    return false
+  }
+}
+
+function writeProtocolLauncher(executable, extraArgs = []) {
+  try {
+    const launcher = path.join(app.getPath('userData'), `${PROTOCOL}-launcher.cmd`)
+    const args = extraArgs.map((arg) => `"${arg}"`).join(' ')
+    const script = [
+      '@echo off',
+      'set ELECTRON_RUN_AS_NODE=',
+      `"${executable}" ${args} %*`,
+      '',
+    ].join('\r\n')
+    fs.writeFileSync(launcher, script)
+    return launcher
+  } catch (error) {
+    writeRuntimeLog(`[protocol] launcher script failed: ${error.message}`)
+    return null
+  }
 }
 
 function isOverlayProtocolUrl(value) {
