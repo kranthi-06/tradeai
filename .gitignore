@@ -12,6 +12,7 @@ build/
 .electron-builder-cache/
 .asar-inspect/
 release/
+release-fixed/
 
 # Runtime logs
 *.log

@@ -112,6 +112,21 @@ function rendererUrl(search = '') {
 function loadRenderer(window, search = '') {
   const normalizedSearch = search ? `?${search.replace(/^\?/, '')}` : ''
 
+  window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+    writeRuntimeLog(`[renderer] failed to load ${validatedURL}: ${errorCode} ${errorDescription}`)
+    if (!window.isDestroyed()) {
+      window.show()
+    }
+  })
+  window.webContents.on('render-process-gone', (_event, details) => {
+    writeRuntimeLog(`[renderer] process gone: ${details.reason} exitCode=${details.exitCode}`)
+  })
+  window.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    if (level >= 2) {
+      writeRuntimeLog(`[renderer:console] ${sourceId}:${line} ${message}`)
+    }
+  })
+
   if (isDev) {
     window.loadURL(rendererUrl(normalizedSearch))
   } else {
