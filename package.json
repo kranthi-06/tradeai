@@ -9,7 +9,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "desktop:dev": "set ELECTRON_RUN_AS_NODE=&& electron .",
-    "desktop:prod": "npm run build && set ELECTRON_RUN_AS_NODE=&& set ELECTRON_RENDERER=file&& electron ."
+    "desktop:prod": "npm run build && set ELECTRON_RUN_AS_NODE=&& set ELECTRON_RENDERER=file&& electron .",
+    "package:dir": "npm run build && set CSC_IDENTITY_AUTO_DISCOVERY=false&& set ELECTRON_BUILDER_CACHE=.electron-builder-cache&& electron-builder --dir",
+    "package:win": "npm run build && set CSC_IDENTITY_AUTO_DISCOVERY=false&& set ELECTRON_BUILDER_CACHE=.electron-builder-cache&& electron-builder --win nsis"
   },
   "dependencies": {
     "axios": "^1.9.0",
@@ -25,7 +27,91 @@
     "@tailwindcss/vite": "^4.1.6",
     "@vitejs/plugin-react": "^4.5.2",
     "electron": "^37.2.0",
+    "electron-builder": "^26.8.1",
     "tailwindcss": "^4.1.6",
     "vite": "^6.3.5"
+  },
+  "build": {
+    "appId": "com.neurotrade.ai",
+    "productName": "NeuroTrade AI",
+    "asar": true,
+    "directories": {
+      "output": "release"
+    },
+    "forceCodeSigning": false,
+    "toolsets": {
+      "winCodeSign": "1.0.0"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "backend/app",
+        "to": "backend/app",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
+      },
+      {
+        "from": "backend/requirements.txt",
+        "to": "backend/requirements.txt"
+      },
+      {
+        "from": "backend/venv",
+        "to": "backend/venv",
+        "filter": [
+          "**/*",
+          "!Scripts/*.exe",
+          "!**/*.exe",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/.pytest_cache/**"
+        ]
+      },
+      {
+        "from": "backend/venv/Scripts/python.exe",
+        "to": "backend/venv/Scripts/python.exe"
+      },
+      {
+        "from": "backend/venv/Scripts/pythonw.exe",
+        "to": "backend/venv/Scripts/pythonw.exe"
+      },
+      {
+        "from": "best.pt",
+        "to": "best.pt"
+      }
+    ],
+    "protocols": [
+      {
+        "name": "NeuroTrade AI Overlay",
+        "schemes": [
+          "neurotrade"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "${productName}-${version}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "NeuroTrade AI"
+    }
   }
 }

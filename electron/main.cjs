@@ -3,30 +3,144 @@ const { spawn } = require('child_process')
 const fs = require('fs')
 const path = require('path')
 
+const PROTOCOL = 'neurotrade'
+const OVERLAY_SEARCH = 'overlay=1'
+const OVERLAY_COMPACT_BOUNDS = { width: 390, height: 168 }
+const OVERLAY_EXPANDED_BOUNDS = { width: 410, height: 720 }
+
 const isDev = !app.isPackaged && process.env.ELECTRON_RENDERER !== 'file'
 let mainWindow
 let overlayWindow
 let backendProcess
+let visionStartPromise
+let visionRetryTimer
 let clickThrough = false
+let overlayCompact = true
 
 const backendUrl = process.env.NEUROTRADE_API_URL || 'http://127.0.0.1:8000'
 process.env.NEUROTRADE_API_URL = backendUrl
 
+let pendingOverlayLaunch = hasOverlayLaunchRequest(process.argv)
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+
+if (!gotSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, argv) => {
+    if (hasOverlayLaunchRequest(argv)) {
+      launchOverlayWhenReady()
+      return
+    }
+
+    focusMainWindow()
+  })
+
+  app.on('open-url', (event, url) => {
+    event.preventDefault()
+    if (isOverlayProtocolUrl(url)) {
+      launchOverlayWhenReady()
+    }
+  })
+
+  app.whenReady().then(() => {
+    registerProtocolHandler()
+
+    if (pendingOverlayLaunch) {
+      openOverlayAndStartVision()
+    } else {
+      createMainWindow()
+    }
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createMainWindow()
+        return
+      }
+
+      if (overlayWindow && !overlayWindow.isDestroyed()) {
+        overlayWindow.show()
+        overlayWindow.focus()
+      } else {
+        focusMainWindow()
+      }
+    })
+  })
+}
+
+function launchOverlayWhenReady() {
+  pendingOverlayLaunch = true
+  if (app.isReady()) {
+    openOverlayAndStartVision()
+  }
+}
+
+function registerProtocolHandler() {
+  if (process.defaultApp) {
+    const entry = process.argv[1] ? path.resolve(process.argv[1]) : path.resolve('.')
+    app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [entry])
+    return
+  }
+
+  app.setAsDefaultProtocolClient(PROTOCOL)
+}
+
+function isOverlayProtocolUrl(value) {
+  if (typeof value !== 'string' || !value.toLowerCase().startsWith(`${PROTOCOL}:`)) {
+    return false
+  }
+
+  try {
+    const parsed = new URL(value)
+    const host = parsed.hostname.toLowerCase()
+    const route = parsed.pathname.replace(/^\/+/, '').toLowerCase()
+    return host === 'overlay' || route === 'overlay'
+  } catch {
+    return value.toLowerCase().includes('overlay')
+  }
+}
+
+function hasOverlayLaunchRequest(argv = []) {
+  return argv.some((arg) => arg === '--overlay' || isOverlayProtocolUrl(arg))
+}
+
 function rendererUrl(search = '') {
-  const query = search ? `?${search}` : ''
+  const query = search ? `?${search.replace(/^\?/, '')}` : ''
   const baseUrl = (process.env.VITE_DEV_SERVER_URL || 'http://localhost:3000').replace(/\/$/, '')
   return `${baseUrl}/${query}`
 }
 
 function loadRenderer(window, search = '') {
+  const normalizedSearch = search ? `?${search.replace(/^\?/, '')}` : ''
+
   if (isDev) {
-    window.loadURL(rendererUrl(search))
+    window.loadURL(rendererUrl(normalizedSearch))
   } else {
-    window.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), search ? { search } : {})
+    window.loadFile(
+      path.join(__dirname, '..', 'dist', 'index.html'),
+      normalizedSearch ? { search: normalizedSearch } : {}
+    )
   }
 }
 
+function focusMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow()
+    return
+  }
+
+  if (mainWindow.isMinimized()) {
+    mainWindow.restore()
+  }
+  mainWindow.show()
+  mainWindow.focus()
+}
+
 function createMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    focusMainWindow()
+    return mainWindow
+  }
+
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -54,28 +168,36 @@ function createMainWindow() {
 
 function createOverlayWindow() {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
+    if (overlayWindow.isMinimized()) {
+      overlayWindow.restore()
+    }
     overlayWindow.show()
     overlayWindow.focus()
+    overlayWindow.setAlwaysOnTop(true, 'screen-saver')
     return overlayWindow
   }
 
   const primaryDisplay = screen.getPrimaryDisplay()
-  const { width } = primaryDisplay.workAreaSize
+  const workArea = primaryDisplay.workArea
+  const bounds = overlayCompact ? OVERLAY_COMPACT_BOUNDS : OVERLAY_EXPANDED_BOUNDS
 
   overlayWindow = new BrowserWindow({
-    width: 410,
-    height: 720,
-    x: Math.max(24, width - 440),
-    y: 40,
-    minWidth: 360,
-    minHeight: 480,
+    width: bounds.width,
+    height: bounds.height,
+    x: Math.max(workArea.x + 24, workArea.x + workArea.width - bounds.width - 24),
+    y: workArea.y + 40,
+    minWidth: 340,
+    minHeight: 150,
     maxWidth: 460,
+    maxHeight: 760,
     frame: false,
     transparent: true,
-    resizable: true,
+    resizable: false,
+    movable: true,
     alwaysOnTop: true,
     skipTaskbar: false,
     hasShadow: false,
+    show: false,
     title: 'Ghost Vision AI - Trading Overlay',
     backgroundColor: '#00000000',
     webPreferences: {
@@ -89,12 +211,76 @@ function createOverlayWindow() {
   overlayWindow.setAlwaysOnTop(true, 'screen-saver')
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
   overlayWindow.setFullScreenable(false)
+
+  overlayWindow.once('ready-to-show', () => {
+    overlayWindow?.show()
+    overlayWindow?.focus()
+  })
   overlayWindow.on('closed', () => {
     overlayWindow = null
+    clickThrough = false
   })
 
-  loadRenderer(overlayWindow, 'overlay=1')
+  loadRenderer(overlayWindow, OVERLAY_SEARCH)
   return overlayWindow
+}
+
+function setOverlayCompact(nextCompact) {
+  overlayCompact = Boolean(nextCompact)
+  if (!overlayWindow || overlayWindow.isDestroyed()) {
+    return false
+  }
+
+  const nextBounds = overlayCompact ? OVERLAY_COMPACT_BOUNDS : OVERLAY_EXPANDED_BOUNDS
+  const current = overlayWindow.getBounds()
+  const display = screen.getDisplayMatching(current)
+  const maxX = display.workArea.x + display.workArea.width - nextBounds.width - 8
+  const maxY = display.workArea.y + display.workArea.height - nextBounds.height - 8
+
+  overlayWindow.setBounds({
+    x: Math.max(display.workArea.x + 8, Math.min(current.x, maxX)),
+    y: Math.max(display.workArea.y + 8, Math.min(current.y, maxY)),
+    width: nextBounds.width,
+    height: nextBounds.height,
+  }, true)
+  return true
+}
+
+function openOverlayAndStartVision() {
+  const window = createOverlayWindow()
+  startVisionBackend()
+  queueVisionStart().catch(() => {})
+  return window
+}
+
+function queueVisionStart(attempt = 1) {
+  if (visionStartPromise) {
+    return visionStartPromise
+  }
+
+  windowClearVisionRetry()
+  visionStartPromise = startLiveVisionReading()
+    .catch((error) => {
+      console.warn(`Unable to auto-start desktop vision attempt ${attempt}: ${error.message}`)
+      if (attempt < 3) {
+        visionRetryTimer = setTimeout(() => {
+          queueVisionStart(attempt + 1).catch(() => {})
+        }, 5000)
+      }
+      throw error
+    })
+    .finally(() => {
+      visionStartPromise = null
+    })
+
+  return visionStartPromise
+}
+
+function windowClearVisionRetry() {
+  if (visionRetryTimer) {
+    clearTimeout(visionRetryTimer)
+    visionRetryTimer = null
+  }
 }
 
 function broadcastReadingState(isReading, status = null) {
@@ -103,18 +289,15 @@ function broadcastReadingState(isReading, status = null) {
   mainWindow?.webContents.send('vision:reading-state', payload)
 }
 
-app.whenReady().then(() => {
-  startVisionBackend()
-  createMainWindow()
-  createOverlayWindow()
-  autoStartVision()
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow()
-    }
-  })
-})
+function writeRuntimeLog(message) {
+  const line = `[${new Date().toISOString()}] ${message}\n`
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'desktop-runtime.log'), line)
+  } catch {
+    /* logging must never block the launcher */
+  }
+  console.log(message)
+}
 
 app.on('window-all-closed', () => {
   stopVisionBackend()
@@ -124,13 +307,14 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  windowClearVisionRetry()
   stopVisionBackend()
 })
 
 ipcMain.handle('window:minimize', () => overlayWindow?.minimize())
 ipcMain.handle('window:close', () => overlayWindow?.close())
 ipcMain.handle('window:open-overlay', () => {
-  createOverlayWindow()
+  openOverlayAndStartVision()
   return true
 })
 ipcMain.handle('window:toggle-always-on-top', () => {
@@ -145,11 +329,13 @@ ipcMain.handle('window:set-click-through', (_event, enabled) => {
   overlayWindow.setIgnoreMouseEvents(clickThrough, { forward: true })
   return clickThrough
 })
+ipcMain.handle('window:set-overlay-compact', (_event, compact) => setOverlayCompact(compact))
 ipcMain.handle('window:get-runtime-status', async () => ({
   desktop: true,
   backendUrl,
   backendRunning: Boolean(backendProcess && !backendProcess.killed),
   clickThrough,
+  overlayCompact,
 }))
 
 ipcMain.handle('vision:start-live-reading', async () => {
@@ -164,26 +350,27 @@ ipcMain.handle('vision:stop-live-reading', async () => {
 
 async function startLiveVisionReading() {
   createOverlayWindow()
-  await ensureBackendReady()
+  const backendReady = await ensureBackendReady()
+  if (!backendReady) {
+    throw new Error('Backend did not become ready within 90 seconds')
+  }
+
+  const currentStatus = await backendRequest('/api/v1/vision/status').catch(() => null)
+  if (currentStatus?.active || currentStatus?.streaming) {
+    broadcastReadingState(true, currentStatus)
+    return currentStatus
+  }
+
   const status = await backendRequest('/api/v1/vision/start', {
     method: 'POST',
-    body: JSON.stringify({ mode: 'screen', monitor: 1 }),
+    body: JSON.stringify({
+      mode: 'screen',
+      monitor: 1,
+      stream_interval_seconds: 1,
+    }),
   })
   broadcastReadingState(true, status)
   return status
-}
-
-async function autoStartVision(attempt = 1) {
-  try {
-    await startLiveVisionReading()
-  } catch (error) {
-    console.warn(`Unable to auto-start desktop vision attempt ${attempt}: ${error.message}`)
-    if (attempt < 3) {
-      setTimeout(() => {
-        autoStartVision(attempt + 1)
-      }, 5000)
-    }
-  }
 }
 
 async function backendRequest(pathname, options = {}) {
@@ -205,11 +392,18 @@ async function backendRequest(pathname, options = {}) {
 function startVisionBackend() {
   if (process.env.NEUROTRADE_SKIP_BACKEND === '1' || backendProcess) return
 
-  const backendCwd = path.join(__dirname, '..', 'backend')
-  const python = resolvePythonExecutable()
-  if (!python || !fs.existsSync(backendCwd)) return
+  const backendCwd = resolveBackendRoot()
+  const python = resolvePythonExecutable(backendCwd)
+  if (!fs.existsSync(backendCwd)) {
+    writeRuntimeLog(`[vision-backend] backend directory not found: ${backendCwd}`)
+    return
+  }
+  if (!python) {
+    writeRuntimeLog('[vision-backend] no Python runtime found')
+    return
+  }
 
-  const args = python.endsWith('py.exe')
+  const args = path.basename(python).toLowerCase() === 'py.exe'
     ? ['-3', '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000']
     : ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', '8000']
 
@@ -219,18 +413,25 @@ function startVisionBackend() {
     env: {
       ...process.env,
       PYTHONPATH: backendCwd,
+      YOLO_MODEL_PATH: resolveModelPath() || process.env.YOLO_MODEL_PATH || '',
       NEUROTRADE_DESKTOP: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
 
+  writeRuntimeLog(`[vision-backend] spawned ${python} ${args.join(' ')} cwd=${backendCwd}`)
+
   backendProcess.stdout?.on('data', (chunk) => {
-    console.log(`[vision-backend] ${chunk}`)
+    writeRuntimeLog(`[vision-backend:stdout] ${chunk.toString().trimEnd()}`)
   })
   backendProcess.stderr?.on('data', (chunk) => {
-    console.warn(`[vision-backend] ${chunk}`)
+    writeRuntimeLog(`[vision-backend:stderr] ${chunk.toString().trimEnd()}`)
   })
-  backendProcess.on('exit', () => {
+  backendProcess.on('error', (error) => {
+    writeRuntimeLog(`[vision-backend:error] ${error.message}`)
+  })
+  backendProcess.on('exit', (code, signal) => {
+    writeRuntimeLog(`[vision-backend] exited code=${code} signal=${signal}`)
     backendProcess = null
   })
 }
@@ -241,10 +442,33 @@ function stopVisionBackend() {
   backendProcess = null
 }
 
-function resolvePythonExecutable() {
+function resolveBackendRoot() {
+  const packagedBackend = path.join(process.resourcesPath || '', 'backend')
+  if (app.isPackaged && fs.existsSync(packagedBackend)) {
+    return packagedBackend
+  }
+
+  return path.join(__dirname, '..', 'backend')
+}
+
+function resolveModelPath() {
+  const candidates = [
+    process.env.YOLO_MODEL_PATH,
+    path.join(process.resourcesPath || '', 'best.pt'),
+    path.join(process.resourcesPath || '', 'backend', 'best.pt'),
+    path.join(__dirname, '..', 'best.pt'),
+    path.join(__dirname, '..', 'vision', 'models', 'candlestick_yolov8_best.pt'),
+  ].filter(Boolean)
+
+  const match = candidates.find((candidate) => fs.existsSync(candidate))
+  return match || null
+}
+
+function resolvePythonExecutable(backendCwd) {
   const candidates = [
     process.env.NEUROTRADE_PYTHON,
-    path.join(__dirname, '..', 'backend', 'venv', 'Scripts', 'python.exe'),
+    path.join(backendCwd, 'venv', 'Scripts', 'python.exe'),
+    path.join(process.resourcesPath || '', 'python', 'python.exe'),
     path.join(__dirname, '..', '.venv', 'Scripts', 'python.exe'),
     'python',
     'py.exe',

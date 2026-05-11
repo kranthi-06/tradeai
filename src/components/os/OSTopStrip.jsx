@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Command, LayoutTemplate, Palette, Save, SunMoon, Wifi, WifiOff, Gauge, Cpu, Clock } from 'lucide-react'
+import { Command, LayoutTemplate, Palette, Save, SunMoon, Wifi, WifiOff, Gauge, Cpu, Clock, MonitorUp } from 'lucide-react'
 import { useMarketStore, useOSStore, useUIStore } from '../../store'
 import ThemePalette from './ThemePalette'
 
 const formatPrice = (p) => p != null ? Number(p).toFixed(2) : null
 const formatPercent = (p) => p != null ? `${Number(p) > 0 ? '+' : ''}${Number(p).toFixed(2)}%` : null
+const OVERLAY_DEEP_LINK = 'neurotrade://overlay'
 
 const fallbackSymbols = [
   { symbol: 'NIFTY50', name: 'Nifty 50', price: 22450.10, change: 0.82 },
@@ -83,6 +84,15 @@ export default function OSTopStrip() {
     URL.revokeObjectURL(url)
   }
 
+  const launchAIOverlay = () => {
+    if (window.neuroTrade?.openOverlay) {
+      window.neuroTrade.openOverlay()
+      return
+    }
+
+    window.location.href = OVERLAY_DEEP_LINK
+  }
+
   return (
     <>
       {/* Primary Market Strip */}
@@ -131,6 +141,9 @@ export default function OSTopStrip() {
         </div>
 
         <div className="command-actions">
+          <button className="btn-cmd overlay-launch" onClick={launchAIOverlay} title="Launch native AI overlay">
+            <MonitorUp size={12} /> <span>Launch AI Overlay</span>
+          </button>
           <button className="btn-cmd" onClick={() => setThemeOpen(v => !v)}>
             <Palette size={12} /> <span>Themes</span>
           </button>

@@ -9,6 +9,9 @@ dist/
 build/
 .vite/
 .vercel/
+.electron-builder-cache/
+.asar-inspect/
+release/
 
 # Runtime logs
 *.log

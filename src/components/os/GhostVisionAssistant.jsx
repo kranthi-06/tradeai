@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Camera, Eye, MonitorUp, ScanLine, SquareActivity } from 'lucide-react'
+import { Camera, Eye, ScanLine, SquareActivity } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { analyzeVisionSnapshot, fetchVisionStatus, startVisionReading, stopVisionReading } from '../../services/api'
 import { useOSStore } from '../../store'
@@ -40,12 +40,6 @@ export default function GhostVisionAssistant() {
     setBusy(false)
   }
 
-  async function openFloatingHud() {
-    if (window.neuroTrade?.openOverlay) {
-      await window.neuroTrade.openOverlay()
-    }
-  }
-
   const active = status?.running || status?.active
 
   return (
@@ -64,16 +58,6 @@ export default function GhostVisionAssistant() {
         <span>{snapshot?.signal_payload?.signal || snapshot?.signal?.signal || 'Liquidity sweeps and trend breaks pending scan'}</span>
       </div>
       <div className="ghost-actions">
-        <button
-          className="ghost-open-hud"
-          type="button"
-          onClick={openFloatingHud}
-          disabled={!window.neuroTrade?.openOverlay}
-          title={window.neuroTrade?.openOverlay ? 'Open desktop floating HUD' : 'Install/run the Electron desktop app to open the native HUD'}
-        >
-          <MonitorUp size={14} />
-          <span>Open HUD</span>
-        </button>
         <button type="button" onClick={toggleVision} disabled={busy} title={active ? 'Stop live vision' : 'Start live vision'}>
           <Camera size={14} />
         </button>

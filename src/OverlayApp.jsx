@@ -233,7 +233,7 @@ export default function OverlayApp() {
   const [isReading, setIsReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('READY')
-  const [compact, setCompact] = useState(false)
+  const [compact, setCompact] = useState(true)
   const [scanCount, setScanCount] = useState(0)
   const [useDemo, setUseDemo] = useState(false)
   const [clickThrough, setClickThrough] = useState(false)
@@ -259,6 +259,10 @@ export default function OverlayApp() {
       window.neuroTrade?.setClickThrough?.(false)
     }
   }, [])
+
+  useEffect(() => {
+    window.neuroTrade?.setOverlayCompact?.(compact)
+  }, [compact])
 
   useEffect(() => {
     let disposed = false

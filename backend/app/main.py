@@ -19,13 +19,6 @@ from app.core.database import connect_db, disconnect_db, ping_db
 from app.core.websocket import ws_manager
 from app.core.rate_limiter import RateLimitMiddleware
 from app.core.realtime_bus import realtime_bus
-from app.api import auth, market, signals, vision
-from app.api import news as news_api
-from app.api import opportunities as opp_api
-from app.api import ai as ai_api
-from app.api import backtest as backtest_api
-from app.api import notify as notify_api
-from app.api import validate as validate_api
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
@@ -167,16 +160,30 @@ async def add_process_time_header(request, call_next):
 
 
 # === API Routes ===
-app.include_router(auth.router, prefix="/api/v1")
-app.include_router(market.router, prefix="/api/v1")
-app.include_router(signals.router, prefix="/api/v1")
-app.include_router(vision.router, prefix="/api/v1")
-app.include_router(news_api.router, prefix="/api/v1")
-app.include_router(opp_api.router, prefix="/api/v1")
-app.include_router(ai_api.router, prefix="/api/v1")
-app.include_router(backtest_api.router, prefix="/api/v1")
-app.include_router(notify_api.router, prefix="/api/v1")
-app.include_router(validate_api.router, prefix="/api/v1")
+if IS_DESKTOP_RUNTIME:
+    # Keep desktop overlay startup fast. Heavy market/news/backtest modules are
+    # loaded only by the hosted/API runtime, while vision loads its model lazily.
+    from app.api import vision
+    app.include_router(vision.router, prefix="/api/v1")
+else:
+    from app.api import auth, market, signals, vision
+    from app.api import news as news_api
+    from app.api import opportunities as opp_api
+    from app.api import ai as ai_api
+    from app.api import backtest as backtest_api
+    from app.api import notify as notify_api
+    from app.api import validate as validate_api
+
+    app.include_router(auth.router, prefix="/api/v1")
+    app.include_router(market.router, prefix="/api/v1")
+    app.include_router(signals.router, prefix="/api/v1")
+    app.include_router(vision.router, prefix="/api/v1")
+    app.include_router(news_api.router, prefix="/api/v1")
+    app.include_router(opp_api.router, prefix="/api/v1")
+    app.include_router(ai_api.router, prefix="/api/v1")
+    app.include_router(backtest_api.router, prefix="/api/v1")
+    app.include_router(notify_api.router, prefix="/api/v1")
+    app.include_router(validate_api.router, prefix="/api/v1")
 
 
 # === WebSocket ===

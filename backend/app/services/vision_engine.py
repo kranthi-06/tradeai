@@ -8,48 +8,75 @@ from __future__ import annotations
 
 import io
 import asyncio
+import importlib
+import importlib.util
 import os
+import re as _re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Awaitable, Callable, Dict, Optional
 
-from app.services.ai_signals import ai_signal_service
-from app.services.signal_fusion import signal_fusion_service
+cv2 = None
+mss = None
+np = None
+Image = None
+YOLO = None
+pytesseract = None
 
-try:
-    import cv2
-except Exception:  # pragma: no cover - optional runtime dependency
-    cv2 = None
 
-try:
-    import mss
-except Exception:  # pragma: no cover - optional runtime dependency
-    mss = None
+def _module_available(module_name: str) -> bool:
+    return importlib.util.find_spec(module_name) is not None
 
-try:
-    import numpy as np
-except Exception:  # pragma: no cover - optional runtime dependency
-    np = None
 
-try:
-    from PIL import Image
-except Exception:  # pragma: no cover - optional runtime dependency
-    Image = None
+def _load_module(module_name: str):
+    try:
+        return importlib.import_module(module_name)
+    except Exception:
+        return None
 
-try:
-    from ultralytics import YOLO
-except Exception:  # pragma: no cover - optional runtime dependency
-    YOLO = None
 
-try:
-    import pytesseract
-except Exception:  # pragma: no cover - optional OCR dependency
-    pytesseract = None
+def _ensure_cv2():
+    global cv2
+    if cv2 is None:
+        cv2 = _load_module("cv2")
+    return cv2
 
-try:
-    import re as _re
-except Exception:
-    _re = None
+
+def _ensure_mss():
+    global mss
+    if mss is None:
+        mss = _load_module("mss")
+    return mss
+
+
+def _ensure_numpy():
+    global np
+    if np is None:
+        np = _load_module("numpy")
+    return np
+
+
+def _ensure_image():
+    global Image
+    if Image is None:
+        pil_image = _load_module("PIL.Image")
+        Image = pil_image
+    return Image
+
+
+def _ensure_yolo():
+    global YOLO
+    if YOLO is None:
+        ultralytics = _load_module("ultralytics")
+        YOLO = getattr(ultralytics, "YOLO", None) if ultralytics is not None else None
+    return YOLO
+
+
+def _ensure_pytesseract():
+    global pytesseract
+    if pytesseract is None:
+        pytesseract = _load_module("pytesseract")
+    return pytesseract
 
 
 class ChartVisionEngine:
@@ -125,9 +152,9 @@ class ChartVisionEngine:
             "streaming": bool(self._stream_task and not self._stream_task.done()),
             "stream_interval_seconds": self.stream_interval_seconds,
             "capabilities": {
-                "screen_capture": mss is not None,
-                "opencv": cv2 is not None and np is not None,
-                "yolov8": YOLO is not None,
+                "screen_capture": _module_available("mss"),
+                "opencv": _module_available("cv2") and _module_available("numpy"),
+                "yolov8": _module_available("ultralytics"),
                 "custom_weights": self.model_path is not None and self.model_path.exists(),
                 "model_path": str(self.model_path) if self.model_path else None,
                 "model_file": self._model_file_info(self.model_path),
@@ -136,13 +163,12 @@ class ChartVisionEngine:
         }
 
     async def next_signal(self) -> Dict:
-        frame = self._capture_screen() if self.active else None
+        frame = await asyncio.to_thread(self._capture_screen) if self.active else None
         if frame is None:
             raise RuntimeError(self.last_error or "Screen capture failed")
-        vision = self._extract_vision_features(frame)
+        vision, screen_text = await asyncio.to_thread(self._read_frame_context, frame)
 
         # Attempt OCR-based chart context detection
-        screen_text = self._detect_text_fields(frame)
         detected_symbol = screen_text.get("symbol")
         active_symbol = detected_symbol or self.symbol
         vision["detected_symbol"] = detected_symbol
@@ -150,6 +176,8 @@ class ChartVisionEngine:
         vision["timeframe"] = screen_text.get("timeframe") or self.timeframe
         vision["detected_amount"] = screen_text.get("amount")
         vision["ocr_text_sample"] = screen_text.get("sample")
+
+        from app.services.signal_fusion import signal_fusion_service
 
         fused = await signal_fusion_service.generate_unified_signal(
             active_symbol,
@@ -188,10 +216,12 @@ class ChartVisionEngine:
             self.last_error = str(exc)
 
     async def analyze_image_bytes(self, image_bytes: bytes, filename: str = "upload") -> Dict:
-        frame = self._decode_image(image_bytes)
+        frame = await asyncio.to_thread(self._decode_image, image_bytes)
         if frame is None:
             raise RuntimeError(self.last_error or "Image decode failed")
-        vision = self._extract_vision_features(frame)
+        vision = await asyncio.to_thread(self._extract_vision_features, frame)
+        from app.services.signal_fusion import signal_fusion_service
+
         fused = await signal_fusion_service.generate_unified_signal(
             self.symbol,
             timeframe=self.timeframe,
@@ -213,56 +243,70 @@ class ChartVisionEngine:
             "vision": vision,
         }
 
+    def _read_frame_context(self, frame) -> tuple[Dict, Dict[str, Optional[str]]]:
+        vision = self._extract_vision_features(frame)
+        screen_text = self._detect_text_fields(frame)
+        return vision, screen_text
+
     def _capture_screen(self):
-        if mss is None or np is None:
+        screen_capture = _ensure_mss()
+        numpy = _ensure_numpy()
+        opencv = _ensure_cv2()
+        if screen_capture is None or numpy is None:
             self.last_error = "Screen capture dependencies missing (mss/numpy)"
             return None
         try:
-            with mss.mss() as screen:
+            with screen_capture.mss() as screen:
                 monitor = self.region or screen.monitors[min(self.monitor, len(screen.monitors) - 1)]
                 shot = screen.grab(monitor)
-                frame = np.array(shot)
-                if cv2 is not None:
-                    frame = cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
+                frame = numpy.array(shot)
+                if opencv is not None:
+                    frame = opencv.cvtColor(frame, opencv.COLOR_BGRA2BGR)
                 return frame
         except Exception as exc:  # pragma: no cover - depends on desktop permissions
             self.last_error = str(exc)
             return None
 
     def _decode_image(self, image_bytes: bytes):
-        if Image is None or np is None:
+        image_module = _ensure_image()
+        numpy = _ensure_numpy()
+        opencv = _ensure_cv2()
+        if image_module is None or numpy is None:
             self.last_error = "Image decode dependencies missing (Pillow/numpy)"
             return None
-        image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        frame = np.array(image)
-        if cv2 is not None:
-            frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        image = image_module.open(io.BytesIO(image_bytes)).convert("RGB")
+        frame = numpy.array(image)
+        if opencv is not None:
+            frame = opencv.cvtColor(frame, opencv.COLOR_RGB2BGR)
         return frame
 
     def _extract_vision_features(self, frame) -> Dict:
         if frame is None:
             raise RuntimeError("No frame to analyze")
-        if cv2 is None or np is None:
+        opencv = _ensure_cv2()
+        numpy = _ensure_numpy()
+        yolo_cls = _ensure_yolo()
+        if opencv is None or numpy is None:
             raise RuntimeError("OpenCV/numpy not available for vision inference")
-        if YOLO is None:
+        if yolo_cls is None:
             raise RuntimeError("Ultralytics YOLO not installed")
         self.model_path = self._resolve_model_path()
         if self.model_path is None or not self.model_path.exists():
             raise RuntimeError("YOLOv8 weights not found; train and place weights before running vision")
 
         height, width = frame.shape[:2]
-        resized = cv2.resize(frame, (min(width, 960), min(height, 540)))
-        gray = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY)
-        edges = cv2.Canny(gray, 60, 150)
-        edge_density = float(np.mean(edges > 0))
+        resized = opencv.resize(frame, (min(width, 960), min(height, 540)))
+        gray = opencv.cvtColor(resized, opencv.COLOR_BGR2GRAY)
+        edges = opencv.Canny(gray, 60, 150)
+        edge_density = float(numpy.mean(edges > 0))
         chart_area = self._detect_chart_area(edges, width, height)
 
-        hsv = cv2.cvtColor(resized, cv2.COLOR_BGR2HSV)
-        green_mask = cv2.inRange(hsv, (35, 40, 40), (95, 255, 255))
-        red_mask_a = cv2.inRange(hsv, (0, 45, 40), (12, 255, 255))
-        red_mask_b = cv2.inRange(hsv, (165, 45, 40), (180, 255, 255))
-        green_ratio = float(np.mean(green_mask > 0))
-        red_ratio = float(np.mean((red_mask_a + red_mask_b) > 0))
+        hsv = opencv.cvtColor(resized, opencv.COLOR_BGR2HSV)
+        green_mask = opencv.inRange(hsv, (35, 40, 40), (95, 255, 255))
+        red_mask_a = opencv.inRange(hsv, (0, 45, 40), (12, 255, 255))
+        red_mask_b = opencv.inRange(hsv, (165, 45, 40), (180, 255, 255))
+        green_ratio = float(numpy.mean(green_mask > 0))
+        red_ratio = float(numpy.mean((red_mask_a + red_mask_b) > 0))
         bullish_bias = green_ratio - red_ratio
 
         patterns = self._detect_patterns_from_bias(bullish_bias, edge_density)
@@ -292,14 +336,15 @@ class ChartVisionEngine:
 
     def _run_yolo(self, frame) -> list:
         self.model_path = self._resolve_model_path()
-        if YOLO is None or self.model_path is None:
+        yolo_cls = _ensure_yolo()
+        if yolo_cls is None or self.model_path is None:
             self._model = None
             self._model_signature = None
             return []
         try:
             model_signature = self._model_file_signature(self.model_path)
             if self._model is None or self._model_signature != model_signature:
-                self._model = YOLO(str(self.model_path))
+                self._model = yolo_cls(str(self.model_path))
                 self._model_signature = model_signature
             results = self._model.predict(source=frame, save=False, imgsz=640, conf=0.35, verbose=False)
             names = getattr(results[0], "names", {})
@@ -358,7 +403,10 @@ class ChartVisionEngine:
 
     def _detect_text_fields(self, frame) -> Dict[str, Optional[str]]:
         """Attempt OCR around common chart header/order-panel regions."""
-        if pytesseract is None or cv2 is None or np is None:
+        ocr = _ensure_pytesseract()
+        opencv = _ensure_cv2()
+        numpy = _ensure_numpy()
+        if ocr is None or opencv is None or numpy is None:
             return {"symbol": None, "timeframe": None, "amount": None, "sample": None}
         try:
             h, w = frame.shape[:2]
@@ -369,11 +417,11 @@ class ChartVisionEngine:
             ]
             text_parts = []
             for region in regions:
-                gray = cv2.cvtColor(region, cv2.COLOR_BGR2GRAY)
-                gray = cv2.resize(gray, None, fx=1.6, fy=1.6, interpolation=cv2.INTER_CUBIC)
-                gray = cv2.equalizeHist(gray)
-                _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-                text_parts.append(pytesseract.image_to_string(thresh, config="--psm 6 --oem 3"))
+                gray = opencv.cvtColor(region, opencv.COLOR_BGR2GRAY)
+                gray = opencv.resize(gray, None, fx=1.6, fy=1.6, interpolation=opencv.INTER_CUBIC)
+                gray = opencv.equalizeHist(gray)
+                _, thresh = opencv.threshold(gray, 0, 255, opencv.THRESH_BINARY + opencv.THRESH_OTSU)
+                text_parts.append(ocr.image_to_string(thresh, config="--psm 6 --oem 3"))
             text = "\n".join(text_parts)
             return {
                 "symbol": self._extract_pair_from_text(text),
@@ -386,12 +434,15 @@ class ChartVisionEngine:
 
     @staticmethod
     def _detect_chart_area(edges, original_width: int, original_height: int) -> Dict:
-        contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        opencv = _ensure_cv2()
+        if opencv is None:
+            return {"x": 0, "y": 0, "width": original_width, "height": original_height, "confidence": 0.0}
+        contours, _ = opencv.findContours(edges, opencv.RETR_EXTERNAL, opencv.CHAIN_APPROX_SIMPLE)
         best = None
         best_area = 0
         resized_height, resized_width = edges.shape[:2]
         for contour in contours:
-            x, y, w, h = cv2.boundingRect(contour)
+            x, y, w, h = opencv.boundingRect(contour)
             area = w * h
             if area > best_area and w > resized_width * 0.25 and h > resized_height * 0.2:
                 best = (x, y, w, h)

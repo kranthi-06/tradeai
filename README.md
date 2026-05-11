@@ -56,20 +56,27 @@ VITE_WS_URL=wss://your-fastapi-backend.example.com
 If `VITE_API_URL` and `VITE_WS_URL` are not configured, run the backend locally
 or through Docker to provide live APIs and real-time WebSockets.
 
-## Desktop Overlay
+## Desktop Overlay Launcher
 
-Start Vite first, then launch Electron. The desktop bridge opens the main
-dashboard; clicking **START LIVE AI SCREEN READER** opens the draggable
-always-on-top overlay and starts the FastAPI vision reader.
+The website includes a **Launch AI Overlay** button. After the Windows app is
+installed, that button opens `neurotrade://overlay`, focuses the existing HUD if
+the app is already running, and starts the local FastAPI + YOLO/OpenCV vision
+runtime from inside Electron.
+
+Build the installer:
+
+```powershell
+& 'C:\Program Files\nodejs\npm.cmd' run package:win
+```
+
+Install the generated setup file from `release/`. After that, users launch the
+native always-on-top transparent HUD directly from the website button. No
+terminal, `npm run`, or extra browser tab is part of the user flow.
+
+For development only:
 
 ```powershell
 & 'C:\Program Files\nodejs\npm.cmd' run desktop:dev
-```
-
-For a built renderer:
-
-```powershell
-& 'C:\Program Files\nodejs\npm.cmd' run desktop:prod
 ```
 
 ## Key Backend Endpoints

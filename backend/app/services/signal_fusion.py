@@ -27,16 +27,20 @@ class SignalFusionService:
         source: str = "api",
     ) -> Dict:
         vision_features = vision_features or {}
-        market_data = await market_service.get_stock_data(symbol, timeframe)
-        if "error" in market_data:
-            logger.warning("Market data unavailable for %s; using vision-only signal context: %s", symbol, market_data["error"])
+        is_vision_stream = source.startswith("vision") and bool(vision_features)
+        if is_vision_stream:
             market_data = self._market_data_from_vision(symbol, vision_features)
+        else:
+            market_data = await market_service.get_stock_data(symbol, timeframe)
+            if "error" in market_data:
+                logger.warning("Market data unavailable for %s; using vision-only signal context: %s", symbol, market_data["error"])
+                market_data = self._market_data_from_vision(symbol, vision_features)
 
         indicators = technical_service.calculate_all(market_data.get("data", []))
         indicators["last_price"] = market_data.get("last_price", 0)
         indicators.update(self._vision_indicator_overrides(indicators, vision_features))
 
-        sentiment = await self._stock_sentiment(symbol)
+        sentiment = self._neutral_sentiment() if is_vision_stream else await self._stock_sentiment(symbol)
         sentiment_score = sentiment.get("score_0_1", 0.5)
 
         signal = await ai_signal_service.generate_signal(
@@ -65,6 +69,19 @@ class SignalFusionService:
 
         await self._persist_signal(payload)
         return payload
+
+    @staticmethod
+    def _neutral_sentiment() -> Dict:
+        return {
+            "overall": "NEUTRAL",
+            "score": 50,
+            "score_0_1": 0.5,
+            "fear_greed": 50,
+            "bullish_count": 0,
+            "bearish_count": 0,
+            "neutral_count": 0,
+            "sample_size": 0,
+        }
 
     async def _stock_sentiment(self, symbol: str) -> Dict:
         try:
