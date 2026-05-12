@@ -231,6 +231,16 @@ const signalSeed = {
   yoloDevice: null,
   roiReused: false,
   adaptiveIntervalMs: null,
+  droppedFrameCount: null,
+  skippedFrameCount: null,
+  inactiveFrameCount: null,
+  frameQueueDepth: null,
+  frameActivityScore: null,
+  idleMode: false,
+  frameSkipReason: null,
+  performanceMode: null,
+  wsQueueDepth: null,
+  wsDroppedMessages: null,
   symbolConfidence: null,
   timeframeConfidence: null,
   priceExtractionConfidence: null,
@@ -421,184 +431,115 @@ export const useMarketStore = create((set, get) => ({
   },
 }))
 
-export const useSignalStore = create((set) => ({
+// ─── Shallow compare key trading fields to skip no-op updates ───
+function signalChanged(prev, next) {
+  return prev.signal !== next.signal
+    || prev.confidence !== next.confidence
+    || prev.detectedSymbol !== next.detectedSymbol
+    || prev.trend !== next.trend
+    || prev.riskLevel !== next.riskLevel
+    || prev.entryPrice !== next.entryPrice
+    || prev.reliability !== next.reliability
+    || prev.processedFrameCount !== next.processedFrameCount
+    || prev.captureFps !== next.captureFps
+    || prev.processingLatencyMs !== next.processingLatencyMs
+    || prev.websocketLatencyMs !== next.websocketLatencyMs
+    || prev.skippedFrameCount !== next.skippedFrameCount
+    || prev.idleMode !== next.idleMode
+}
+
+let _signalTickTimer = null
+let _pendingTick = null
+const SIGNAL_DEBOUNCE_MS = 150
+
+export const useSignalStore = create((set, get) => ({
   currentSignal: signalSeed,
   indicators: indicatorSeed,
   signalHistory: [],
   streamStatus: 'idle',
   lastStreamMessage: null,
+  _lastHistorySignal: null,
 
-  setCurrentSignal: (currentSignal) =>
+  setCurrentSignal: (incoming) =>
     set((state) => {
-      const nextSignal = { ...state.currentSignal, ...currentSignal }
-      const shouldRecord = Boolean(nextSignal.signal || isNumber(nextSignal.confidence) || isNumber(nextSignal.entryPrice))
-
+      const nextSignal = { ...state.currentSignal, ...incoming }
+      if (!signalChanged(state.currentSignal, nextSignal)) return state
+      const dirChanged = state._lastHistorySignal !== nextSignal.signal
+      const shouldRecord = dirChanged && Boolean(nextSignal.signal)
       return {
         currentSignal: nextSignal,
+        _lastHistorySignal: shouldRecord ? nextSignal.signal : state._lastHistorySignal,
         signalHistory: shouldRecord
-          ? [
-              ...state.signalHistory.slice(-24),
-              {
-                time: new Date().toLocaleTimeString('en-IN', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hour12: false,
-                }),
-                signal: nextSignal.signal,
-                confidence: nextSignal.confidence,
-                price: nextSignal.entryPrice,
-                symbol: nextSignal.detectedSymbol || nextSignal.symbol,
-                detectedSymbol: nextSignal.detectedSymbol,
-                source: nextSignal.source,
-                updatedAt: nextSignal.updatedAt,
-              },
-            ]
+          ? [...state.signalHistory.slice(-14), { time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }), signal: nextSignal.signal, confidence: nextSignal.confidence, price: nextSignal.entryPrice, symbol: nextSignal.detectedSymbol || nextSignal.symbol, source: nextSignal.source, updatedAt: nextSignal.updatedAt }]
           : state.signalHistory,
       }
     }),
   setIndicators: (indicators) => set({ indicators: { ...indicatorSeed, ...indicators } }),
-  setStreamStatus: (streamStatus) => set({ streamStatus }),
-  resetSignal: () => set({
-    currentSignal: { ...signalSeed },
-    indicators: { ...indicatorSeed },
-    signalHistory: [],
-    lastStreamMessage: null,
-  }),
-  addSignalTick: (signalTick) =>
-    set((state) => {
-      const nextSignal = { ...state.currentSignal, ...signalTick }
-      const shouldRecord = Boolean(nextSignal.signal || isNumber(nextSignal.confidence) || isNumber(nextSignal.entryPrice))
-
-      return {
-        currentSignal: nextSignal,
-        signalHistory: shouldRecord
-          ? [
-              ...state.signalHistory.slice(-24),
-              {
-                time: new Date().toLocaleTimeString('en-IN', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hour12: false,
-                }),
-                signal: nextSignal.signal,
-                confidence: nextSignal.confidence,
-                price: nextSignal.entryPrice,
-                symbol: nextSignal.detectedSymbol || nextSignal.symbol,
-                detectedSymbol: nextSignal.detectedSymbol,
-                source: nextSignal.source,
-                updatedAt: nextSignal.updatedAt,
-              },
-            ]
-          : state.signalHistory,
-        lastStreamMessage: signalTick,
-      }
-    }),
+  setStreamStatus: (streamStatus) => {
+    if (get().streamStatus === streamStatus) return
+    set({ streamStatus })
+  },
+  resetSignal: () => set({ currentSignal: { ...signalSeed }, indicators: { ...indicatorSeed }, signalHistory: [], lastStreamMessage: null, _lastHistorySignal: null }),
+  addSignalTick: (signalTick) => {
+    _pendingTick = signalTick
+    if (_signalTickTimer) return
+    _signalTickTimer = setTimeout(() => {
+      _signalTickTimer = null
+      const tick = _pendingTick
+      _pendingTick = null
+      if (!tick) return
+      set((state) => {
+        const nextSignal = { ...state.currentSignal, ...tick }
+        if (!signalChanged(state.currentSignal, nextSignal)) return { lastStreamMessage: tick }
+        const dirChanged = state._lastHistorySignal !== nextSignal.signal
+        const shouldRecord = dirChanged && Boolean(nextSignal.signal)
+        return {
+          currentSignal: nextSignal,
+          _lastHistorySignal: shouldRecord ? nextSignal.signal : state._lastHistorySignal,
+          signalHistory: shouldRecord
+            ? [...state.signalHistory.slice(-14), { time: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }), signal: nextSignal.signal, confidence: nextSignal.confidence, price: nextSignal.entryPrice, symbol: nextSignal.detectedSymbol || nextSignal.symbol, source: nextSignal.source, updatedAt: nextSignal.updatedAt }]
+            : state.signalHistory,
+          lastStreamMessage: tick,
+        }
+      })
+    }, SIGNAL_DEBOUNCE_MS)
+  },
 }))
 
 export const useSentimentStore = create((set) => ({
-  overallSentiment: null,
-  sentimentScore: null,
-  fearGreedIndex: null,
-  news: [],
-  aiSummary: null,
-  trendingStocks: [],
-  opportunitySummary: null,
-  newsLoading: false,
-  opportunitiesLoading: false,
-  isLoading: false,
-
+  overallSentiment: null, sentimentScore: null, fearGreedIndex: null, news: [], aiSummary: null,
+  trendingStocks: [], opportunitySummary: null, newsLoading: false, opportunitiesLoading: false, isLoading: false,
   setOverallSentiment: (overallSentiment) => set({ overallSentiment }),
   setNews: (news) => set({ news }),
   setTrendingStocks: (trendingStocks) => set({ trendingStocks }),
-
   fetchNews: async () => {
     set({ newsLoading: true, isLoading: true })
     const data = await fetchMarketNews()
-
-    if (!data) {
-      set({ newsLoading: false, isLoading: false })
-      return
-    }
-
-    const articles = (data.articles || []).map((article, index) => ({
-      id: article.url || `${article.title}-${index}`,
-      title: article.title || '',
-      description: article.description || '',
-      source: article.source || 'Unknown',
-      sentiment: article.sentiment || null,
-      sentimentScore: numberOrNull(article.sentiment_score),
-      time: article.time_ago || article.published_at || '',
-      publishedAt: article.published_at || '',
-      impact: article.impact || null,
-      url: article.url || '',
-    }))
-
-    set({
-      news: articles.filter((article) => article.title),
-      overallSentiment: data.sentiment?.overall ?? null,
-      sentimentScore: numberOrNull(data.sentiment?.score),
-      fearGreedIndex: numberOrNull(data.sentiment?.fear_greed),
-      aiSummary: data.ai_summary || null,
-      newsLoading: false,
-      isLoading: false,
-    })
+    if (!data) { set({ newsLoading: false, isLoading: false }); return }
+    const articles = (data.articles || []).map((article, index) => ({ id: article.url || `${article.title}-${index}`, title: article.title || '', description: article.description || '', source: article.source || 'Unknown', sentiment: article.sentiment || null, sentimentScore: numberOrNull(article.sentiment_score), time: article.time_ago || article.published_at || '', publishedAt: article.published_at || '', impact: article.impact || null, url: article.url || '' }))
+    set({ news: articles.filter((a) => a.title), overallSentiment: data.sentiment?.overall ?? null, sentimentScore: numberOrNull(data.sentiment?.score), fearGreedIndex: numberOrNull(data.sentiment?.fear_greed), aiSummary: data.ai_summary || null, newsLoading: false, isLoading: false })
   },
-
   fetchOpportunities: async () => {
     set({ opportunitiesLoading: true, isLoading: true })
     const data = await fetchOpportunities()
-
-    if (!data) {
-      set({ opportunitiesLoading: false, isLoading: false })
-      return
-    }
-
-    const merged = mergeUniqueStocks([
-      data.trending || [],
-      data.breakout || [],
-      data.safest || [],
-      data.momentum || [],
-      data.all_scanned || [],
-    ])
-
-    set({
-      trendingStocks: merged,
-      opportunitySummary: {
-        totalScanned: numberOrNull(data.total_scanned),
-        updatedAt: new Date().toISOString(),
-      },
-      opportunitiesLoading: false,
-      isLoading: false,
-    })
+    if (!data) { set({ opportunitiesLoading: false, isLoading: false }); return }
+    const merged = mergeUniqueStocks([data.trending || [], data.breakout || [], data.safest || [], data.momentum || [], data.all_scanned || []])
+    set({ trendingStocks: merged, opportunitySummary: { totalScanned: numberOrNull(data.total_scanned), updatedAt: new Date().toISOString() }, opportunitiesLoading: false, isLoading: false })
   },
 }))
 
 export const useBacktestStore = create((set) => ({
-  results: null,
-  equityCurve: [],
-  monthlyReturns: [],
+  results: null, equityCurve: [], monthlyReturns: [],
   setResults: (results) => set({ results }),
 }))
 
 export const useUIStore = create((set) => ({
-  sidebarCollapsed: false,
-  activePanel: 'dashboard',
-  theme: 'dark',
-  notifications: [],
-  backendConnected: false,
-
+  sidebarCollapsed: false, activePanel: 'dashboard', theme: 'dark', notifications: [], backendConnected: false,
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setActivePanel: (activePanel) => set({ activePanel }),
   setBackendConnected: (backendConnected) => set({ backendConnected }),
-  addNotification: (notification) =>
-    set((state) => ({
-      notifications: [...state.notifications, { ...notification, id: Date.now() }],
-    })),
-  removeNotification: (id) =>
-    set((state) => ({
-      notifications: state.notifications.filter((notification) => notification.id !== id),
-    })),
-
+  addNotification: (notification) => set((state) => ({ notifications: [...state.notifications, { ...notification, id: Date.now() }] })),
+  removeNotification: (id) => set((state) => ({ notifications: state.notifications.filter((n) => n.id !== id) })),
   checkBackendAndFetch: async () => {
     const health = await checkHealth()
     if (health?.status === 'healthy') {

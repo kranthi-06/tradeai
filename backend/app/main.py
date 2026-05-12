@@ -7,6 +7,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import asyncio
+import ctypes
 import json
 import logging
 import os
@@ -53,6 +54,67 @@ def configure_logging():
 configure_logging()
 logger = logging.getLogger("neurotrade")
 IS_DESKTOP_RUNTIME = os.getenv("NEUROTRADE_DESKTOP") == "1"
+PROCESS_STARTED_AT = time.time()
+
+
+def _mb(value: float) -> float:
+    return round(float(value) / 1048576, 1)
+
+
+def _process_stats() -> dict:
+    stats = {
+        "pid": os.getpid(),
+        "uptime_seconds": round(time.time() - PROCESS_STARTED_AT, 1),
+        "cpu_time_seconds": round(time.process_time(), 3),
+        "memory_rss_mb": None,
+        "memory_private_mb": None,
+    }
+
+    try:
+        if os.name == "nt":
+            class ProcessMemoryCountersEx(ctypes.Structure):
+                _fields_ = [
+                    ("cb", ctypes.c_ulong),
+                    ("PageFaultCount", ctypes.c_ulong),
+                    ("PeakWorkingSetSize", ctypes.c_size_t),
+                    ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t),
+                    ("PeakPagefileUsage", ctypes.c_size_t),
+                    ("PrivateUsage", ctypes.c_size_t),
+                ]
+
+            counters = ProcessMemoryCountersEx()
+            counters.cb = ctypes.sizeof(ProcessMemoryCountersEx)
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            psapi = ctypes.WinDLL("psapi", use_last_error=True)
+            kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+            psapi.GetProcessMemoryInfo.argtypes = [
+                ctypes.c_void_p,
+                ctypes.POINTER(ProcessMemoryCountersEx),
+                ctypes.c_ulong,
+            ]
+            psapi.GetProcessMemoryInfo.restype = ctypes.c_int
+            handle = kernel32.GetCurrentProcess()
+            ok = psapi.GetProcessMemoryInfo(handle, ctypes.byref(counters), counters.cb)
+            if ok:
+                stats["memory_rss_mb"] = _mb(counters.WorkingSetSize)
+                stats["memory_private_mb"] = _mb(counters.PrivateUsage)
+            return stats
+
+        if hasattr(os, "sysconf") and os.path.exists("/proc/self/statm"):
+            with open("/proc/self/statm", encoding="utf-8") as handle:
+                parts = handle.read().split()
+            if len(parts) >= 2:
+                page_size = os.sysconf("SC_PAGE_SIZE")
+                stats["memory_rss_mb"] = _mb(int(parts[1]) * page_size)
+    except Exception:
+        pass
+
+    return stats
 
 if settings.SENTRY_DSN:
     sentry_sdk.init(
@@ -259,6 +321,8 @@ async def api_status():
         "status": "healthy",
         "version": settings.APP_VERSION,
         "connections": ws_manager.connection_count,
+        "websocket": ws_manager.stats(),
+        "process": _process_stats(),
         "services": {
             "mongodb": bool(settings.MONGODB_URI),
             "groq": bool(settings.GROQ_API_KEY),

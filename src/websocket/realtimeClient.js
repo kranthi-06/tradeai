@@ -6,14 +6,17 @@ const DEFAULT_OPTIONS = {
   staleMs: 45000,
   batchMs: 50,
   minMessageIntervalMs: 16,
+  maxQueue: 24,
+  parseInWorker: true,
 }
 
 export class RealtimeClient {
-  constructor({ channel, urlFactory, onBatch, onStatus, onConnectedChange, options = {} }) {
+  constructor({ channel, urlFactory, onBatch, onStatus, onConnectedChange, onStats, options = {} }) {
     this.channel = channel
     this.urlFactory = urlFactory
     this.onStatus = onStatus
     this.onConnectedChange = onConnectedChange
+    this.onStats = onStats
     this.options = { ...DEFAULT_OPTIONS, ...options }
     this.ws = null
     this.disposed = false
@@ -22,7 +25,19 @@ export class RealtimeClient {
     this.heartbeatTimer = null
     this.lastMessageAt = 0
     this.lastPayloadAt = 0
-    this.batcher = createFrameBatcher(onBatch, this.options.batchMs)
+    this.messagesReceived = 0
+    this.messagesDropped = 0
+    this.parserSeq = 0
+    this.parserPending = new Map()
+    this.parserWorker = this.createParserWorker()
+    this.batcher = createFrameBatcher(onBatch, this.options.batchMs, {
+      maxQueue: this.options.maxQueue,
+      onDrop: ({ dropped, queueDepth }) => {
+        this.messagesDropped += dropped
+        this.emitStats({ queueDepth })
+      },
+      onFlush: ({ batchSize, queueDepth }) => this.emitStats({ batchSize, queueDepth }),
+    })
   }
 
   connect() {
@@ -53,17 +68,25 @@ export class RealtimeClient {
     ws.onmessage = (event) => {
       if (this.disposed) return
       const now = performance.now()
-      if (now - this.lastMessageAt < this.options.minMessageIntervalMs) return
+      this.messagesReceived += 1
+      if (now - this.lastMessageAt < this.options.minMessageIntervalMs) {
+        this.messagesDropped += 1
+        this.emitStats({ queueDepth: this.parserPending.size })
+        return
+      }
       this.lastMessageAt = now
+
+      if (this.parserWorker) {
+        const id = ++this.parserSeq
+        this.parserPending.set(id, now)
+        this.parserWorker.postMessage({ id, raw: event.data, receivedAt: now })
+        this.emitStats({ queueDepth: this.parserPending.size })
+        return
+      }
 
       try {
         const payload = JSON.parse(event.data)
-        if (payload.type === 'pong' || payload.type === 'heartbeat' || payload.type === 'subscribed') return
-        this.lastPayloadAt = now
-        const sentAt = Date.parse(payload.timestamp || payload.sent_at || '')
-        payload._client_received_at = new Date().toISOString()
-        payload._ws_latency_ms = Number.isFinite(sentAt) ? Math.max(0, Date.now() - sentAt) : null
-        this.batcher.push(payload)
+        this.acceptPayload(payload, now)
       } catch (error) {
         console.warn('Invalid stream payload', error)
       }
@@ -112,7 +135,59 @@ export class RealtimeClient {
     if (this.retryTimer) window.clearTimeout(this.retryTimer)
     this.stopHeartbeat()
     this.batcher.dispose()
+    this.parserPending.clear()
+    this.parserWorker?.terminate()
     this.ws?.close()
     this.ws = null
+    this.parserWorker = null
+  }
+
+  createParserWorker() {
+    if (!this.options.parseInWorker || typeof Worker === 'undefined') return null
+    try {
+      const worker = new Worker(new URL('../workers/realtimeParser.worker.js', import.meta.url), { type: 'module' })
+      worker.onmessage = (event) => {
+        if (this.disposed) return
+        const { id, payload, receivedAt, error } = event.data || {}
+        this.parserPending.delete(id)
+        if (error) {
+          console.warn('Invalid stream payload', error)
+          this.messagesDropped += 1
+          this.emitStats({ queueDepth: this.parserPending.size })
+          return
+        }
+        this.acceptPayload(payload, receivedAt || performance.now())
+      }
+      worker.onerror = () => {
+        worker.terminate()
+        this.parserWorker = null
+      }
+      return worker
+    } catch {
+      return null
+    }
+  }
+
+  acceptPayload(payload, receivedAt) {
+    if (payload.type === 'pong' || payload.type === 'heartbeat' || payload.type === 'subscribed') return
+    this.lastPayloadAt = receivedAt
+    const sentAt = Date.parse(payload.sent_at || payload.server_sent_at || payload.timestamp || '')
+    payload._client_received_at = new Date().toISOString()
+    payload._ws_latency_ms = Number.isFinite(sentAt) ? Math.max(0, Date.now() - sentAt) : null
+    payload._ws_queue_depth = this.parserPending.size
+    payload._ws_dropped_messages = this.messagesDropped
+    this.batcher.push(payload)
+    this.emitStats({ queueDepth: this.parserPending.size, latencyMs: payload._ws_latency_ms })
+  }
+
+  emitStats(extra = {}) {
+    this.onStats?.({
+      channel: this.channel,
+      received: this.messagesReceived,
+      dropped: this.messagesDropped,
+      queueDepth: this.parserPending.size,
+      connected: this.ws?.readyState === WebSocket.OPEN,
+      ...extra,
+    })
   }
 }

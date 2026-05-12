@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { getWsUrl, shouldUseDemoStreamFallback } from '../services/api'
 import { normalizeIndicators, normalizeSignalPayload } from '../services/normalizers'
 import { useSignalStore, useUIStore } from '../store'
+import { usePerformanceStore } from '../store/performanceStore'
 import { RealtimeClient } from '../websocket/realtimeClient'
 
 export function useLiveSignalStream(channel = 'signals', enabled = true) {
@@ -10,6 +11,9 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
   const setIndicators = useSignalStore((state) => state.setIndicators)
   const setStreamStatus = useSignalStore((state) => state.setStreamStatus)
   const setBackendConnected = useUIStore((state) => state.setBackendConnected)
+  const perfConfig = usePerformanceStore((state) => state.config)
+  const recordSignalMetrics = usePerformanceStore((state) => state.recordSignalMetrics)
+  const recordWsStats = usePerformanceStore((state) => state.recordWsStats)
 
   useEffect(() => {
     if (!enabled) return undefined
@@ -20,7 +24,9 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
       }
 
       if (payload.signal || payload.analysis || payload.signal_payload) {
-        addSignalTick(normalizeSignalPayload(payload))
+        const normalized = normalizeSignalPayload(payload)
+        recordSignalMetrics(normalized)
+        addSignalTick(normalized)
       }
     }
 
@@ -34,13 +40,16 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
       urlFactory: getWsUrl,
       onStatus: setStreamStatus,
       onConnectedChange: setBackendConnected,
+      onStats: recordWsStats,
       onBatch: (batch) => {
         const latest = batch[batch.length - 1]
         if (latest) publishFrame(latest)
       },
       options: {
-        batchMs: channel === 'vision' ? 80 : 50,
-        minMessageIntervalMs: channel === 'vision' ? 66 : 16,
+        batchMs: channel === 'vision' ? perfConfig.wsBatchMs : Math.max(80, Math.round(perfConfig.wsBatchMs / 2)),
+        minMessageIntervalMs: channel === 'vision' ? perfConfig.wsMinIntervalMs : Math.max(40, Math.round(perfConfig.wsMinIntervalMs / 2)),
+        maxQueue: perfConfig.wsMaxQueue,
+        parseInWorker: true,
       },
     })
     clientRef.current.connect()
@@ -49,5 +58,17 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
       clientRef.current?.dispose()
       clientRef.current = null
     }
-  }, [addSignalTick, channel, enabled, setBackendConnected, setIndicators, setStreamStatus])
+  }, [
+    addSignalTick,
+    channel,
+    enabled,
+    perfConfig.wsBatchMs,
+    perfConfig.wsMaxQueue,
+    perfConfig.wsMinIntervalMs,
+    recordSignalMetrics,
+    recordWsStats,
+    setBackendConnected,
+    setIndicators,
+    setStreamStatus,
+  ])
 }

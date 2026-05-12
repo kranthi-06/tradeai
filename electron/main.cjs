@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen } = require('electron')
+const { app, BrowserWindow, ipcMain, screen, crashReporter } = require('electron')
 const { spawn, spawnSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')
@@ -7,6 +7,9 @@ const PROTOCOL = 'neurotrade'
 const OVERLAY_SEARCH = 'overlay=1'
 const OVERLAY_COMPACT_BOUNDS = { width: 390, height: 246 }
 const OVERLAY_EXPANDED_BOUNDS = { width: 410, height: 720 }
+const BACKEND_RESTART_LIMIT = 3
+const BACKEND_RESTART_WINDOW_MS = 60000
+const BACKEND_HEALTH_INTERVAL_MS = 15000
 
 const isDev = !app.isPackaged && process.env.ELECTRON_RENDERER !== 'file'
 let mainWindow
@@ -14,14 +17,30 @@ let overlayWindow
 let backendProcess
 let visionStartPromise
 let visionRetryTimer
+let backendHealthTimer
+let backendHealthFailures = 0
+let backendIntentionalStop = false
+let isQuitting = false
 let clickThrough = false
 let overlayCompact = true
+let backendRestartTimestamps = []
 
 const backendUrl = process.env.NEUROTRADE_API_URL || 'http://127.0.0.1:8000'
 process.env.NEUROTRADE_API_URL = backendUrl
 
 let pendingOverlayLaunch = hasOverlayLaunchRequest(process.argv)
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
+
+startCrashReporter()
+process.on('uncaughtException', (error) => {
+  writeCrashLog('main-uncaught-exception', { message: error.message, stack: error.stack })
+})
+process.on('unhandledRejection', (reason) => {
+  writeCrashLog('main-unhandled-rejection', {
+    message: reason instanceof Error ? reason.message : String(reason),
+    stack: reason instanceof Error ? reason.stack : null,
+  })
+})
 
 if (!gotSingleInstanceLock) {
   app.quit()
@@ -171,12 +190,29 @@ function loadRenderer(window, search = '') {
 
   window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
     writeRuntimeLog(`[renderer] failed to load ${validatedURL}: ${errorCode} ${errorDescription}`)
+    writeCrashLog('renderer-load-failed', { errorCode, errorDescription, validatedURL })
     if (!window.isDestroyed()) {
       window.show()
     }
   })
   window.webContents.on('render-process-gone', (_event, details) => {
     writeRuntimeLog(`[renderer] process gone: ${details.reason} exitCode=${details.exitCode}`)
+    writeCrashLog('renderer-process-gone', {
+      reason: details.reason,
+      exitCode: details.exitCode,
+      url: window.webContents.getURL(),
+      overlay: window === overlayWindow,
+    })
+    if (details.reason !== 'clean-exit') {
+      setTimeout(() => reloadRendererContent(window, normalizedSearch), 1200)
+    }
+  })
+  window.webContents.on('unresponsive', () => {
+    writeRuntimeLog(`[renderer] unresponsive url=${window.webContents.getURL()}`)
+    writeCrashLog('renderer-unresponsive', { url: window.webContents.getURL(), overlay: window === overlayWindow })
+  })
+  window.webContents.on('responsive', () => {
+    writeRuntimeLog(`[renderer] responsive url=${window.webContents.getURL()}`)
   })
   window.webContents.on('console-message', (_event, level, message, line, sourceId) => {
     if (level >= 2) {
@@ -184,14 +220,25 @@ function loadRenderer(window, search = '') {
     }
   })
 
+  loadRendererContent(window, normalizedSearch)
+}
+
+function loadRendererContent(window, normalizedSearch = '') {
+  if (!window || window.isDestroyed()) return
+
   if (isDev) {
-    window.loadURL(rendererUrl(normalizedSearch))
-  } else {
-    window.loadFile(
-      path.join(__dirname, '..', 'dist', 'index.html'),
-      normalizedSearch ? { search: normalizedSearch } : {}
-    )
+    window.loadURL(rendererUrl(normalizedSearch)).catch((error) => {
+      writeCrashLog('renderer-reload-failed', { message: error.message, search: normalizedSearch })
+    })
+    return
   }
+
+  window.loadFile(
+    path.join(__dirname, '..', 'dist', 'index.html'),
+    normalizedSearch ? { search: normalizedSearch } : {}
+  ).catch((error) => {
+    writeCrashLog('renderer-reload-failed', { message: error.message, search: normalizedSearch })
+  })
 }
 
 function focusMainWindow() {
@@ -334,6 +381,7 @@ function setOverlayCompact(nextCompact) {
 function openOverlayAndStartVision() {
   const window = createOverlayWindow()
   startVisionBackend()
+  startRuntimeHealthMonitor()
   queueVisionStart().catch(() => {})
   return window
 }
@@ -385,6 +433,7 @@ function writeRuntimeLog(message) {
 }
 
 app.on('window-all-closed', () => {
+  stopRuntimeHealthMonitor()
   stopVisionBackend()
   if (process.platform !== 'darwin') {
     app.quit()
@@ -392,7 +441,9 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  isQuitting = true
   windowClearVisionRetry()
+  stopRuntimeHealthMonitor()
   stopVisionBackend()
 })
 
@@ -433,6 +484,29 @@ handleIpc('window:get-runtime-status', async () => ({
   overlayCompact,
 }))
 
+handleIpc('performance:get-snapshot', async (event) => {
+  const senderPid = typeof event.sender.getOSProcessId === 'function'
+    ? event.sender.getOSProcessId()
+    : null
+  const metrics = app.getAppMetrics()
+  const rendererMetric = senderPid ? metrics.find((item) => item.pid === senderPid) : null
+  const mainMetric = metrics.find((item) => item.pid === process.pid)
+  const toMb = (value) => (Number.isFinite(value) ? Math.round(value / 1024) : null)
+  const memoryFor = (metric) => ({
+    workingSetMB: toMb(metric?.memory?.workingSetSize),
+    privateMB: toMb(metric?.memory?.privateBytes),
+  })
+
+  return {
+    rendererPid: senderPid,
+    rendererMemoryMB: memoryFor(rendererMetric).workingSetMB,
+    mainMemoryMB: memoryFor(mainMetric).workingSetMB,
+    renderer: memoryFor(rendererMetric),
+    main: memoryFor(mainMetric),
+    processCount: metrics.length,
+  }
+})
+
 handleIpc('vision:start-live-reading', async () => {
   return startLiveVisionReading()
 })
@@ -464,6 +538,9 @@ async function startLiveVisionReading() {
       stream_interval_seconds: 0.2,
       ocr_interval_frames: 3,
       yolo_interval_frames: 4,
+      performance_mode: process.env.NEUROTRADE_PERFORMANCE_MODE || 'balanced',
+      adaptive_frame_skip: true,
+      idle_mode_enabled: true,
       strategy_mode: process.env.NEUROTRADE_STRATEGY_MODE || 'scalping',
     }),
   })
@@ -472,13 +549,18 @@ async function startLiveVisionReading() {
 }
 
 async function backendRequest(pathname, options = {}) {
+  const { headers = {}, signal, timeoutMs = 10000, ...fetchOptions } = options
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   const response = await fetch(`${backendUrl}${pathname}`, {
     headers: {
       'Content-Type': 'application/json',
-      ...(options.headers || {}),
+      ...headers,
     },
-    ...options,
+    signal: signal || controller.signal,
+    ...fetchOptions,
   })
+    .finally(() => clearTimeout(timeout))
 
   if (!response.ok) {
     throw new Error(`Backend request failed: ${response.status}`)
@@ -490,6 +572,7 @@ async function backendRequest(pathname, options = {}) {
 function startVisionBackend() {
   if (process.env.NEUROTRADE_SKIP_BACKEND === '1' || backendProcess) return
 
+  backendIntentionalStop = false
   const backendCwd = resolveBackendRoot()
   const python = resolvePythonExecutable(backendCwd)
   if (!fs.existsSync(backendCwd)) {
@@ -527,17 +610,85 @@ function startVisionBackend() {
   })
   backendProcess.on('error', (error) => {
     writeRuntimeLog(`[vision-backend:error] ${error.message}`)
+    writeCrashLog('backend-process-error', { message: error.message, stack: error.stack })
   })
   backendProcess.on('exit', (code, signal) => {
     writeRuntimeLog(`[vision-backend] exited code=${code} signal=${signal}`)
+    writeCrashLog('backend-process-exit', { code, signal, intentional: backendIntentionalStop })
+    const intentional = backendIntentionalStop
     backendProcess = null
+    backendIntentionalStop = false
+    if (!intentional && shouldRestartBackend()) {
+      scheduleBackendRestart(code, signal)
+    }
   })
 }
 
 function stopVisionBackend() {
   if (!backendProcess) return
+  backendIntentionalStop = true
   backendProcess.kill()
   backendProcess = null
+}
+
+function restartVisionBackend(reason) {
+  if (backendProcess) {
+    writeRuntimeLog(`[vision-backend] restarting due to ${reason}`)
+    writeCrashLog('backend-restart-requested', { reason })
+    backendIntentionalStop = false
+    backendProcess.kill()
+    return
+  }
+  startVisionBackend()
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    queueVisionStart().catch(() => {})
+  }
+}
+
+function shouldRestartBackend() {
+  if (isQuitting || process.env.NEUROTRADE_SKIP_BACKEND === '1') return false
+  if (!overlayWindow || overlayWindow.isDestroyed()) return false
+  const now = Date.now()
+  backendRestartTimestamps = backendRestartTimestamps.filter((item) => now - item < BACKEND_RESTART_WINDOW_MS)
+  return backendRestartTimestamps.length < BACKEND_RESTART_LIMIT
+}
+
+function scheduleBackendRestart(code, signal) {
+  const now = Date.now()
+  backendRestartTimestamps.push(now)
+  const delay = Math.min(10000, 1000 * backendRestartTimestamps.length)
+  writeRuntimeLog(`[vision-backend] scheduling restart in ${delay}ms after code=${code} signal=${signal}`)
+  setTimeout(() => {
+    if (!shouldRestartBackend() || backendProcess) return
+    startVisionBackend()
+    queueVisionStart().catch(() => {})
+  }, delay)
+}
+
+function startRuntimeHealthMonitor() {
+  if (backendHealthTimer) return
+  backendHealthTimer = setInterval(async () => {
+    if (!overlayWindow || overlayWindow.isDestroyed() || isQuitting) return
+    try {
+      await backendRequest('/api/v1/live', { timeoutMs: 4000 })
+      backendHealthFailures = 0
+    } catch (error) {
+      backendHealthFailures += 1
+      writeRuntimeLog(`[health] backend liveness failed ${backendHealthFailures}: ${error.message}`)
+      writeCrashLog('backend-health-failed', { failures: backendHealthFailures, message: error.message })
+      if (backendHealthFailures >= 3) {
+        backendHealthFailures = 0
+        restartVisionBackend('healthcheck_failed')
+      }
+    }
+  }, BACKEND_HEALTH_INTERVAL_MS)
+}
+
+function stopRuntimeHealthMonitor() {
+  if (!backendHealthTimer) return
+  clearInterval(backendHealthTimer)
+  backendHealthTimer = null
+  backendHealthFailures = 0
 }
 
 function resolveBackendRoot() {
@@ -588,4 +739,30 @@ async function ensureBackendReady() {
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
   return false
+}
+
+function startCrashReporter() {
+  try {
+    crashReporter.start({
+      uploadToServer: false,
+      compress: false,
+      productName: 'NeuroTrade AI',
+      companyName: 'NeuroTrade',
+    })
+  } catch (error) {
+    writeRuntimeLog(`[crash] reporter start failed: ${error.message}`)
+  }
+}
+
+function writeCrashLog(kind, payload = {}) {
+  const line = `${JSON.stringify({
+    timestamp: new Date().toISOString(),
+    kind,
+    ...payload,
+  })}\n`
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'desktop-crash.log'), line)
+  } catch {
+    /* crash logging must not crash the app */
+  }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useRef } from 'react'
+﻿import { Profiler, useEffect, useMemo, useState, useRef, memo, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   AlertTriangle,
@@ -29,9 +29,10 @@ import {
 import { useLiveSignalStream } from './hooks/useLiveSignalStream'
 import { apiRequest } from './services/api'
 import { useSignalStore } from './store'
+import { usePerformanceStore, usePerfConfig, usePerfMode, usePerfStats } from './store/performanceStore'
 import { isNumber } from './components/LiveDataStates'
 
-/* ─────────── Helpers ─────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function signalColor(signal) {
   if (signal === 'BUY') return '#10b981'
   if (signal === 'SELL') return '#ef4444'
@@ -85,8 +86,8 @@ function compactTitle(value) {
   return String(value).replace(/\s+/g, ' ').trim()
 }
 
-/* ─────────── SemiCircular Gauge ─────────── */
-function SemiGauge({ value = 0, label, color = '#00f0ff', size = 80 }) {
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ SemiCircular Gauge â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+const SemiGauge = memo(function SemiGauge({ value = 0, label, color = '#00f0ff', size = 80 }) {
   const clampedValue = Math.max(0, Math.min(100, value))
   const radius = (size - 10) / 2
   const circumference = Math.PI * radius
@@ -97,7 +98,6 @@ function SemiGauge({ value = 0, label, color = '#00f0ff', size = 80 }) {
   return (
     <div className="ov-gauge">
       <svg width={size} height={size / 2 + 12} viewBox={`0 0 ${size} ${size / 2 + 12}`}>
-        {/* Background arc */}
         <path
           d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`}
           fill="none"
@@ -105,17 +105,6 @@ function SemiGauge({ value = 0, label, color = '#00f0ff', size = 80 }) {
           strokeWidth="5"
           strokeLinecap="round"
         />
-        {/* Glow filter */}
-        <defs>
-          <filter id={`glow-${label}`} x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="3" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        {/* Active arc */}
         <path
           d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`}
           fill="none"
@@ -124,10 +113,8 @@ function SemiGauge({ value = 0, label, color = '#00f0ff', size = 80 }) {
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          filter={`url(#glow-${label})`}
           style={{ transition: 'stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1)' }}
         />
-        {/* Center value */}
         <text
           x={cx}
           y={cy - 6}
@@ -136,7 +123,6 @@ function SemiGauge({ value = 0, label, color = '#00f0ff', size = 80 }) {
           fontSize="15"
           fontWeight="800"
           fontFamily="'JetBrains Mono', monospace"
-          style={{ filter: `drop-shadow(0 0 6px ${color}55)` }}
         >
           {Math.round(clampedValue)}%
         </text>
@@ -144,33 +130,31 @@ function SemiGauge({ value = 0, label, color = '#00f0ff', size = 80 }) {
       <p className="ov-gauge-label" style={{ color }}>{label}</p>
     </div>
   )
-}
+})
 
-/* ─────────── Scanning Animation ─────────── */
-function ScanPulse({ active }) {
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Scanning Animation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+const ScanPulse = memo(function ScanPulse({ active }) {
   if (!active) return null
   return (
     <div className="ov-scan-pulse">
       <span className="ov-scan-ring" />
-      <span className="ov-scan-ring delay-1" />
-      <span className="ov-scan-ring delay-2" />
       <Radar size={12} className="ov-scan-icon" />
     </div>
   )
-}
+})
 
-/* ─────────── Pattern Chip ─────────── */
-function PatternChip({ name }) {
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Pattern Chip â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+const PatternChip = memo(function PatternChip({ name }) {
   return (
     <span className="ov-pattern-chip">
       <Layers size={9} />
       {name}
     </span>
   )
-}
+})
 
-/* ─────────── Risk Badge ─────────── */
-function RiskBadge({ risk }) {
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Risk Badge â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+const RiskBadge = memo(function RiskBadge({ risk }) {
   const color = riskColor(risk)
   const label = riskLabel(risk)
   return (
@@ -179,26 +163,21 @@ function RiskBadge({ risk }) {
       {label} RISK
     </span>
   )
-}
+})
 
-/* ─────────── Idle Scanner Visual ─────────── */
-function IdleScanner() {
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Idle Scanner Visual â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+const IdleScanner = memo(function IdleScanner() {
   return (
     <div className="ov-idle-scanner">
-      <div className="ov-idle-grid">
-        {Array.from({ length: 12 }).map((_, i) => (
-          <div key={i} className="ov-idle-bar" style={{ animationDelay: `${i * 0.12}s`, height: `${18 + Math.sin(i * 0.8) * 14}px` }} />
-        ))}
-      </div>
       <div className="ov-idle-text">
         <Radar size={14} className="ov-idle-radar" />
         <span>Scanning for active charts...</span>
       </div>
     </div>
   )
-}
+})
 
-/* ─────────── Main Overlay App ─────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Main Overlay App â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function useOverlayRenderFps(enabled) {
   const [fps, setFps] = useState(null)
 
@@ -229,7 +208,7 @@ function useOverlayRenderFps(enabled) {
   return fps
 }
 
-function SourceDebug({ signal, streamStatus, renderFps }) {
+function SourceDebug({ signal, streamStatus, renderFps, showFullDebug }) {
   const title = compactTitle(signal.capturedWindowTitle || signal.activeWindowTitle)
   const monitor = signal.monitorSource || '-'
   const fps = isNumber(signal.captureFps) ? `${signal.captureFps.toFixed(1)} FPS` : '-'
@@ -343,46 +322,123 @@ function SourceDebug({ signal, streamStatus, renderFps }) {
         <span>{signal.roiReused ? 'ROI TRACK' : 'ROI SCAN'}</span>
         <span>{signal.yoloSkipped ? 'YOLO SKIP' : `YOLO ${signal.yoloDevice || '-'}`}</span>
       </div>
-      <div className="ov-context-row">
-        <span>{regime}</span>
-        <span>{alignment}</span>
-        <span>{strategy}</span>
-        <span>{persistence} PERSIST</span>
-        <span>{winRate}</span>
-        <span>{totalSignals} LEARNED</span>
-        <span>{tier}</span>
-        <span>{consensus}</span>
-        <span>{lifecycle}</span>
-        <span>{execution}</span>
-        <span>{alert}</span>
-        <span>{marketState}</span>
-        <span>{plan}</span>
-        <span>{cognitive}</span>
-        <span>{uncertainty}</span>
-        <span>{future}</span>
-        <span>{instability}</span>
-        <span>{evolution}</span>
-        <span>{governance}</span>
-        <span>{ecosystem}</span>
-        <span>{federated}</span>
-        <span>{civilization}</span>
-        <span>{doctrine}</span>
-        <span>{synthetic}</span>
-        <span>{collapse}</span>
-        <span>{universe}</span>
-        <span>{entropy}</span>
-        <span>{ontology}</span>
-        <span>{coherence}</span>
-      </div>
+      {showFullDebug && (
+        <div className="ov-context-row">
+          <span>{regime}</span>
+          <span>{alignment}</span>
+          <span>{strategy}</span>
+          <span>{persistence} PERSIST</span>
+          <span>{winRate}</span>
+          <span>{totalSignals} LEARNED</span>
+          <span>{tier}</span>
+          <span>{consensus}</span>
+          <span>{lifecycle}</span>
+          <span>{execution}</span>
+          <span>{alert}</span>
+          <span>{marketState}</span>
+          <span>{plan}</span>
+          <span>{cognitive}</span>
+          <span>{uncertainty}</span>
+          <span>{future}</span>
+          <span>{instability}</span>
+          <span>{evolution}</span>
+          <span>{governance}</span>
+          <span>{ecosystem}</span>
+          <span>{federated}</span>
+          <span>{civilization}</span>
+          <span>{doctrine}</span>
+          <span>{synthetic}</span>
+          <span>{collapse}</span>
+          <span>{universe}</span>
+          <span>{entropy}</span>
+          <span>{ontology}</span>
+          <span>{coherence}</span>
+        </div>
+      )}
     </div>
   )
 }
+
+const ProfilerOverlay = memo(function ProfilerOverlay({ stats, mode }) {
+  const dropped = Math.max(stats.droppedFrames || 0, stats.backendDroppedFrames || 0)
+  const inference = isNumber(stats.inferenceLatencyMs)
+    ? stats.inferenceLatencyMs
+    : stats.processingLatencyMs
+  return (
+    <div className="ov-profiler">
+      <div className="ov-profiler-row">
+        <span>FPS <strong>{stats.fps ?? '-'}</strong></span>
+        <span>Render <strong>{formatNumber(stats.renderTimeMs, 1)} ms</strong></span>
+        <span>AI <strong>{formatNumber(inference, 0)} ms</strong></span>
+      </div>
+      <div className="ov-profiler-row">
+        <span>WS <strong>{formatNumber(stats.websocketLatencyMs, 0)} ms</strong></span>
+        <span>Drop <strong>{dropped}</strong></span>
+        <span>Mem <strong>{stats.rendererMemoryMB ?? stats.memoryMB ?? '-'} MB</strong></span>
+      </div>
+      <div className="ov-profiler-row muted">
+        <span>{String(mode).toUpperCase()}</span>
+        <span>Skip <strong>{stats.skippedFrames || 0}</strong></span>
+        <span>{stats.idleMode ? 'IDLE' : `Q ${stats.wsQueueDepth || 0}`}</span>
+      </div>
+    </div>
+  )
+})
+
+const ProductionReadout = memo(function ProductionReadout({
+  signal,
+  detectedPair,
+  hasSignal,
+  color,
+  buyConf,
+  sellPressure,
+  holdStrength,
+}) {
+  const action = signal.signal || 'HOLD'
+  const confidence = isNumber(signal.confidence) ? signal.confidence : 0
+  const risk = riskLabel(signal.riskLevel)
+  const gaugeValue = Math.max(buyConf, sellPressure, holdStrength, confidence)
+
+  return (
+    <div className="ov-production-card">
+      <div className="ov-production-main">
+        <div>
+          <span className="ov-production-symbol">
+            {detectedPair ? detectedPair.replace('.NS', '').replace('.BO', '') : 'NO CHART'}
+          </span>
+          <span className="ov-production-risk" style={{ color: riskColor(signal.riskLevel) }}>
+            {risk} RISK
+          </span>
+        </div>
+        <div className="ov-production-signal" style={{ color }}>
+          {hasSignal ? action : 'WAIT'}
+        </div>
+      </div>
+      <div className="ov-production-bottom">
+        <SemiGauge value={gaugeValue} label="CONF" color={color} size={62} />
+        <div className="ov-production-confidence">
+          <strong>{isNumber(signal.confidence) ? `${Math.round(signal.confidence)}%` : '-'}</strong>
+          <span>{signal.frameSkipReason ? String(signal.frameSkipReason).replace(/_/g, ' ') : 'live'}</span>
+        </div>
+      </div>
+    </div>
+  )
+})
 
 export default function OverlayApp() {
   const [isReading, setIsReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('READY')
   const [compact, setCompact] = useState(true)
+  const perfConfig = usePerfConfig()
+  const perfMode = usePerfMode()
+  const perfStats = usePerfStats()
+  const setPerfMode = usePerformanceStore((state) => state.setMode)
+  const startPerfMonitoring = usePerformanceStore((state) => state.startMonitoring)
+  const stopPerfMonitoring = usePerformanceStore((state) => state.stopMonitoring)
+  const recordRender = usePerformanceStore((state) => state.recordRender)
+  const debug = perfConfig.showDiagnostics
+  const productionOverlay = perfConfig.productionOverlay
   const [scanCount, setScanCount] = useState(0)
   const [clickThrough, setClickThrough] = useState(false)
   const scanInterval = useRef(null)
@@ -395,18 +451,23 @@ export default function OverlayApp() {
 
   const currentSignal = realSignal
   const color = signalColor(currentSignal.signal)
+  const handleRenderProfile = useCallback((_id, _phase, actualDuration, baseDuration) => {
+    recordRender({ actualDuration, baseDuration })
+  }, [recordRender])
 
   useLiveSignalStream('vision', isReading)
 
   useEffect(() => {
     document.body.classList.add('overlay-mode')
+    startPerfMonitoring()
     resetSignal?.()
     return () => {
       document.body.classList.remove('overlay-mode')
       window.clearTimeout(clickThroughTimer.current)
       window.neuroTrade?.setClickThrough?.(false)
+      stopPerfMonitoring()
     }
-  }, [resetSignal])
+  }, [resetSignal, startPerfMonitoring, stopPerfMonitoring])
 
   useEffect(() => {
     window.neuroTrade?.setOverlayCompact?.(compact)
@@ -437,15 +498,27 @@ export default function OverlayApp() {
     }
   }, [])
 
-  // Scan counter
   useEffect(() => {
-    if (isReading) {
-      scanInterval.current = setInterval(() => setScanCount((c) => c + 1), 1200)
+    if (!isReading) return
+    apiRequest('/api/v1/vision/config', {
+      method: 'POST',
+      body: JSON.stringify({
+        performance_mode: perfConfig.backendProfile,
+        adaptive_frame_skip: true,
+        idle_mode_enabled: true,
+      }),
+    }).catch(() => {})
+  }, [isReading, perfConfig.backendProfile])
+
+  // Scan counter (throttled based on perf mode)
+  useEffect(() => {
+    if (isReading && perfConfig.scanCounterIntervalMs > 0) {
+      scanInterval.current = setInterval(() => setScanCount((c) => c + 1), perfConfig.scanCounterIntervalMs)
     } else {
       clearInterval(scanInterval.current)
     }
     return () => clearInterval(scanInterval.current)
-  }, [isReading])
+  }, [isReading, perfConfig.scanCounterIntervalMs])
 
   const hasSignal = Boolean(currentSignal.signal) || isNumber(currentSignal.confidence)
 
@@ -506,6 +579,9 @@ export default function OverlayApp() {
             stream_interval_seconds: 0.2,
             ocr_interval_frames: 3,
             yolo_interval_frames: 4,
+            performance_mode: perfConfig.backendProfile,
+            adaptive_frame_skip: true,
+            idle_mode_enabled: true,
             strategy_mode: 'scalping',
           }),
         })
@@ -552,19 +628,19 @@ export default function OverlayApp() {
   }
 
   return (
-    <div className="ov-root">
+    <div className={`ov-root ${perfConfig.performanceSafeMode ? 'perf-safe' : ''}`}>
+      <Profiler id="OverlayApp" onRender={handleRenderProfile}>
       <motion.section
-        initial={{ opacity: 0, scale: 0.94, y: 16 }}
+        initial={perfConfig.enableAnimations ? { opacity: 0, scale: 0.94, y: 16 } : false}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-        className="ov-panel"
+        transition={{ duration: perfConfig.enableAnimations ? 0.5 : 0, ease: [0.16, 1, 0.3, 1] }}
+        className={`ov-panel ${productionOverlay ? 'production' : ''}`}
       >
-        {/* ═══ HEADER ═══ */}
         <header className="ov-header overlay-drag">
           <div className="ov-header-left">
             <div className="ov-brand-icon">
               <Brain size={14} />
-              <ScanPulse active={isReading} />
+              <ScanPulse active={isReading && perfConfig.enableAnimations} />
             </div>
             <div className="ov-brand-text">
               <span className="ov-brand-title">
@@ -573,12 +649,33 @@ export default function OverlayApp() {
               <div className="ov-status-row">
                 <span className={`ov-status-dot ${isReading ? 'active' : 'idle'}`} />
                 <span className="ov-status-text">
-                  {isReading ? 'AI VISION ACTIVE' : message} / {streamStatus.toUpperCase()}
+                  {isReading ? 'AI VISION ACTIVE' : message} / {streamStatus.toUpperCase()} / {perfMode.toUpperCase()}
                 </span>
               </div>
             </div>
           </div>
           <div className="ov-header-right overlay-no-drag">
+            <button
+              className={`ov-ctrl-btn ${debug ? 'active' : ''}`}
+              title="Full diagnostics"
+              onClick={() => setPerfMode(debug ? 'balanced' : 'full')}
+            >
+              <Activity size={12} />
+            </button>
+            <button
+              className={`ov-ctrl-btn ${perfMode === 'safe' ? 'active' : ''}`}
+              title="Performance Safe Mode"
+              onClick={() => setPerfMode(perfMode === 'safe' ? 'balanced' : 'safe')}
+            >
+              <Shield size={12} />
+            </button>
+            <button
+              className={`ov-ctrl-btn ${perfMode === 'production' ? 'active' : ''}`}
+              title="Production overlay"
+              onClick={() => setPerfMode(perfMode === 'production' ? 'balanced' : 'production')}
+            >
+              <Gauge size={12} />
+            </button>
             <button
               className={`ov-ctrl-btn ${isReading ? 'active' : ''}`}
               title="Start AI Vision"
@@ -633,16 +730,30 @@ export default function OverlayApp() {
           </div>
         </header>
 
-        {/* ═══ DRAG INDICATOR ═══ */}
         <div className="ov-drag-indicator overlay-drag">
           <GripHorizontal size={14} />
         </div>
 
-        {/* ═══ BODY ═══ */}
-        <SourceDebug signal={currentSignal} streamStatus={streamStatus} renderFps={renderFps} />
+        {perfConfig.showProfiler && <ProfilerOverlay stats={perfStats} mode={perfMode} />}
+
+        {debug && !productionOverlay && (
+          <SourceDebug signal={currentSignal} streamStatus={streamStatus} renderFps={renderFps} showFullDebug={debug} />
+        )}
+
+        {productionOverlay && (
+          <ProductionReadout
+            signal={currentSignal}
+            detectedPair={detectedPair}
+            hasSignal={hasSignal}
+            color={color}
+            buyConf={buyConf}
+            sellPressure={sellPressure}
+            holdStrength={holdStrength}
+          />
+        )}
 
         <AnimatePresence mode="wait">
-          {!compact && (
+          {!productionOverlay && !compact && (
             <motion.div
               key="body"
               initial={{ height: 0, opacity: 0 }}
@@ -651,7 +762,6 @@ export default function OverlayApp() {
               transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
               className="ov-body"
             >
-              {/* ─── DETECTED PAIR ─── */}
               <div className="ov-pair-section">
                 <div className="ov-pair-info">
                   <span className="ov-pair-name">{detectedPair ? detectedPair.replace('.NS', '').replace('.BO', '') : 'NO CHART'}</span>
@@ -662,10 +772,8 @@ export default function OverlayApp() {
                 {hasSignal && <RiskBadge risk={currentSignal.riskLevel} />}
               </div>
 
-              {/* ─── IDLE SCANNER ─── */}
               {!hasSignal && <IdleScanner />}
 
-              {/* ─── AI SIGNAL BANNER ─── */}
               {hasSignal && (
                 <motion.div
                   className="ov-signal-banner"
@@ -705,7 +813,6 @@ export default function OverlayApp() {
                 </motion.div>
               )}
 
-              {/* ─── SEMI-CIRCULAR GAUGES ─── */}
               {hasSignal && (
                 <div className="ov-gauges-row">
                   <SemiGauge value={buyConf} label="BUY" color="#10b981" size={78} />
@@ -714,8 +821,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {/* ─── TRADE TIMING + BET ANALYSIS ─── */}
-              {hasSignal && (
+              {hasSignal && perfConfig.showAdvancedMetrics && (
                 <div className="ov-metrics-row">
                   <div className="ov-metric-card">
                     <div className="ov-metric-icon">
@@ -1396,7 +1502,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.ontologicalDiagnostics && (
+              {hasSignal && debug && currentSignal.ontologicalDiagnostics && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Brain size={10} />
@@ -1412,7 +1518,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.transcendentLaws && (
+              {hasSignal && debug && currentSignal.transcendentLaws && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Layers size={10} />
@@ -1428,7 +1534,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.abstractStrategicEntities && (
+              {hasSignal && debug && currentSignal.abstractStrategicEntities && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Radar size={10} />
@@ -1444,7 +1550,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.multiverseDiagnostics && (
+              {hasSignal && debug && currentSignal.multiverseDiagnostics && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Radar size={10} />
@@ -1460,7 +1566,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.universalStrategicLaws && (
+              {hasSignal && debug && currentSignal.universalStrategicLaws && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Brain size={10} />
@@ -1476,7 +1582,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.crossUniverseForecast && (
+              {hasSignal && debug && currentSignal.crossUniverseForecast && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Layers size={10} />
@@ -1491,7 +1597,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.syntheticRealityDiagnostics && (
+              {hasSignal && debug && currentSignal.syntheticRealityDiagnostics && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Radar size={10} />
@@ -1507,7 +1613,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.syntheticMacroEvents && (
+              {hasSignal && debug && currentSignal.syntheticMacroEvents && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Activity size={10} />
@@ -1522,7 +1628,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.marketEcology && (
+              {hasSignal && debug && currentSignal.marketEcology && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Brain size={10} />
@@ -1537,7 +1643,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.civilizationDiagnostics && (
+              {hasSignal && debug && currentSignal.civilizationDiagnostics && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Brain size={10} />
@@ -1553,7 +1659,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.civilizationCompetition && (
+              {hasSignal && debug && currentSignal.civilizationCompetition && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Layers size={10} />
@@ -1571,7 +1677,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.collectiveDiagnostics && (
+              {hasSignal && debug && currentSignal.collectiveDiagnostics && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Radar size={10} />
@@ -1587,7 +1693,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.collectiveMarketIntelligence && (
+              {hasSignal && debug && currentSignal.collectiveMarketIntelligence && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Brain size={10} />
@@ -1602,7 +1708,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.selfEvolutionDiagnostics && (
+              {hasSignal && debug && currentSignal.selfEvolutionDiagnostics && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Brain size={10} />
@@ -1618,7 +1724,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.reasoningExperiments && (
+              {hasSignal && debug && currentSignal.reasoningExperiments && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Layers size={10} />
@@ -1633,7 +1739,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.futureStateSimulation && (
+              {hasSignal && debug && currentSignal.futureStateSimulation && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Radar size={10} />
@@ -1650,7 +1756,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.futureConfidenceMap && (
+              {hasSignal && debug && currentSignal.futureConfidenceMap && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Activity size={10} />
@@ -1666,7 +1772,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.strategicForesight && (
+              {hasSignal && debug && currentSignal.strategicForesight && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Brain size={10} />
@@ -1681,7 +1787,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.internalConsensus && (
+              {hasSignal && debug && currentSignal.internalConsensus && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Layers size={10} />
@@ -1697,7 +1803,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.autonomousDebate && (
+              {hasSignal && debug && currentSignal.autonomousDebate && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Brain size={10} />
@@ -1713,7 +1819,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.strategicMarketNarrative && (
+              {hasSignal && debug && currentSignal.strategicMarketNarrative && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Brain size={10} />
@@ -1729,7 +1835,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.autonomousResearch && (
+              {hasSignal && debug && currentSignal.autonomousResearch && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Radar size={10} />
@@ -1747,7 +1853,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.tradeMonitoring && (
+              {hasSignal && debug && currentSignal.tradeMonitoring && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Timer size={10} />
@@ -1763,7 +1869,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {hasSignal && currentSignal.probabilities && (
+              {hasSignal && debug && currentSignal.probabilities && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Activity size={10} />
@@ -1778,7 +1884,6 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {/* ─── TECHNICAL METRICS ─── */}
               {hasSignal && (
                 <div className="ov-tech-grid">
                   <TechMetric
@@ -1808,8 +1913,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {/* ─── PATTERN DETECTION ─── */}
-              {patterns.length > 0 && (
+              {perfConfig.showAdvancedMetrics && patterns.length > 0 && (
                 <div className="ov-patterns-section">
                   <div className="ov-section-label">
                     <Eye size={10} />
@@ -1823,7 +1927,7 @@ export default function OverlayApp() {
                 </div>
               )}
 
-              {/* ─── AI REASONING ─── */}
+              {perfConfig.showAdvancedMetrics && (
               <div className="ov-reasoning-section">
                 <div className="ov-section-label">
                   <Zap size={10} />
@@ -1841,67 +1945,67 @@ export default function OverlayApp() {
                       Live reasoning appears when the stream publishes a signal frame.
                     </p>
                   )}
-                  {currentSignal.marketNarrative?.summary && (
+                  {debug && currentSignal.marketNarrative?.summary && (
                     <div className="ov-reason-item">
                       <Brain size={9} className="ov-reason-icon" />
                       <span>{currentSignal.marketNarrative.summary}</span>
                     </div>
                   )}
-                  {currentSignal.strategicMarketNarrative?.summary && (
+                  {debug && currentSignal.strategicMarketNarrative?.summary && (
                     <div className="ov-reason-item">
                       <Layers size={9} className="ov-reason-icon" />
                       <span>{currentSignal.strategicMarketNarrative.summary}</span>
                     </div>
                   )}
-                  {currentSignal.autonomousSummaries?.strategic_warning && (
+                  {debug && currentSignal.autonomousSummaries?.strategic_warning && (
                     <div className="ov-reason-item">
                       <AlertTriangle size={9} className="ov-reason-icon" />
                       <span>{currentSignal.autonomousSummaries.strategic_warning}</span>
                     </div>
                   )}
-                  {currentSignal.cognitiveDecision?.reason && (
+                  {debug && currentSignal.cognitiveDecision?.reason && (
                     <div className="ov-reason-item">
                       <Brain size={9} className="ov-reason-icon" />
                       <span>{currentSignal.cognitiveDecision.reason}</span>
                     </div>
                   )}
-                  {currentSignal.autonomousDebate?.confidence_justification && (
+                  {debug && currentSignal.autonomousDebate?.confidence_justification && (
                     <div className="ov-reason-item">
                       <Layers size={9} className="ov-reason-icon" />
                       <span>{currentSignal.autonomousDebate.confidence_justification}</span>
                     </div>
                   )}
-                  {currentSignal.strategicForesight?.future_market_outlook && (
+                  {debug && currentSignal.strategicForesight?.future_market_outlook && (
                     <div className="ov-reason-item">
                       <Radar size={9} className="ov-reason-icon" />
                       <span>{currentSignal.strategicForesight.future_market_outlook}</span>
                     </div>
                   )}
-                  {currentSignal.futureAdaptation?.reason && (
+                  {debug && currentSignal.futureAdaptation?.reason && (
                     <div className="ov-reason-item">
                       <Shield size={9} className="ov-reason-icon" />
                       <span>{currentSignal.futureAdaptation.reason}</span>
                     </div>
                   )}
-                  {currentSignal.selfReflectionV2?.reflection_summary && (
+                  {debug && currentSignal.selfReflectionV2?.reflection_summary && (
                     <div className="ov-reason-item">
                       <Brain size={9} className="ov-reason-icon" />
                       <span>{currentSignal.selfReflectionV2.reflection_summary}</span>
                     </div>
                   )}
-                  {currentSignal.intelligenceGovernance?.governance_reason && (
+                  {debug && currentSignal.intelligenceGovernance?.governance_reason && (
                     <div className="ov-reason-item">
                       <Shield size={9} className="ov-reason-icon" />
                       <span>{currentSignal.intelligenceGovernance.governance_reason}</span>
                     </div>
                   )}
-                  {currentSignal.collectiveMarketIntelligence?.ecosystem_strategic_narrative && (
+                  {debug && currentSignal.collectiveMarketIntelligence?.ecosystem_strategic_narrative && (
                     <div className="ov-reason-item">
                       <Radar size={9} className="ov-reason-icon" />
                       <span>{currentSignal.collectiveMarketIntelligence.ecosystem_strategic_narrative}</span>
                     </div>
                   )}
-                  {currentSignal.discoveryPropagation?.discovery && (
+                  {debug && currentSignal.discoveryPropagation?.discovery && (
                     <div className="ov-reason-item">
                       <Layers size={9} className="ov-reason-icon" />
                       <span>
@@ -1911,25 +2015,25 @@ export default function OverlayApp() {
                       </span>
                     </div>
                   )}
-                  {currentSignal.civilizationNarratives?.dominant_civilization_narrative && (
+                  {debug && currentSignal.civilizationNarratives?.dominant_civilization_narrative && (
                     <div className="ov-reason-item">
                       <Brain size={9} className="ov-reason-icon" />
                       <span>{currentSignal.civilizationNarratives.dominant_civilization_narrative}</span>
                     </div>
                   )}
-                  {currentSignal.civilizationNarratives?.strategic_transition_alert && (
+                  {debug && currentSignal.civilizationNarratives?.strategic_transition_alert && (
                     <div className="ov-reason-item">
                       <AlertTriangle size={9} className="ov-reason-icon" />
                       <span>{currentSignal.civilizationNarratives.ideological_conflict_summary}</span>
                     </div>
                   )}
-                  {currentSignal.syntheticEconomicNarratives?.global_synthetic_economy_summary && (
+                  {debug && currentSignal.syntheticEconomicNarratives?.global_synthetic_economy_summary && (
                     <div className="ov-reason-item">
                       <Radar size={9} className="ov-reason-icon" />
                       <span>{currentSignal.syntheticEconomicNarratives.global_synthetic_economy_summary}</span>
                     </div>
                   )}
-                  {currentSignal.syntheticEconomicNarratives?.systemic_fragility_warning && (
+                  {debug && currentSignal.syntheticEconomicNarratives?.systemic_fragility_warning && (
                     <div className="ov-reason-item">
                       <AlertTriangle size={9} className="ov-reason-icon" />
                       <span>
@@ -1937,25 +2041,25 @@ export default function OverlayApp() {
                       </span>
                     </div>
                   )}
-                  {currentSignal.multiverseNarratives?.dominant_universe_summary && (
+                  {debug && currentSignal.multiverseNarratives?.dominant_universe_summary && (
                     <div className="ov-reason-item">
                       <Radar size={9} className="ov-reason-icon" />
                       <span>{currentSignal.multiverseNarratives.dominant_universe_summary}</span>
                     </div>
                   )}
-                  {currentSignal.multiverseNarratives?.multiverse_instability_alert && (
+                  {debug && currentSignal.multiverseNarratives?.multiverse_instability_alert && (
                     <div className="ov-reason-item">
                       <AlertTriangle size={9} className="ov-reason-icon" />
                       <span>{currentSignal.multiverseNarratives.civilization_migration_report}</span>
                     </div>
                   )}
-                  {currentSignal.metaCognitiveUniverseAnalysis?.why_realities_differ && (
+                  {debug && currentSignal.metaCognitiveUniverseAnalysis?.why_realities_differ && (
                     <div className="ov-reason-item">
                       <Brain size={9} className="ov-reason-icon" />
                       <span>{currentSignal.metaCognitiveUniverseAnalysis.why_realities_differ}</span>
                     </div>
                   )}
-                  {currentSignal.postParadigmGovernance?.governance_reason && (
+                  {debug && currentSignal.postParadigmGovernance?.governance_reason && (
                     <div className="ov-reason-item">
                       <Shield size={9} className="ov-reason-icon" />
                       <span>{currentSignal.postParadigmGovernance.governance_reason}</span>
@@ -1963,46 +2067,89 @@ export default function OverlayApp() {
                   )}
                 </div>
               </div>
-
-              {/* ─── SCAN COUNTER ─── */}
-              {isReading && (
-                <div className="ov-scan-info">
-                  <Radar size={10} />
-                  <span>{scanCount} frames scanned</span>
-                </div>
               )}
+
+
+
+              {/* SCAN COUNTER */}
+
+              {isReading && perfConfig.scanCounterIntervalMs > 0 && (
+                <div className="ov-scan-info">
+
+                  <Radar size={10} />
+
+                  <span>{scanCount} frames scanned</span>
+
+                </div>
+
+              )}
+
             </motion.div>
+
           )}
+
         </AnimatePresence>
 
-        {/* ═══ ACTION BUTTON ═══ */}
+
+
+        {/* ACTION BUTTON */}
+
         <div className="ov-action-section overlay-no-drag">
+
           <button
+
             className={`ov-action-btn ${isReading ? 'active' : ''}`}
+
             disabled={busy}
+
             onClick={isReading ? stopReading : startReading}
+
           >
+
             <span className="ov-action-icon">
+
               {isReading ? <Pause size={13} /> : <Play size={13} />}
+
             </span>
+
             {isReading ? 'PAUSE AI VISION' : 'START AI VISION'}
+
             {isReading && <span className="ov-action-live-dot" />}
+
           </button>
+
         </div>
+
       </motion.section>
+      </Profiler>
     </div>
+
   )
+
 }
 
-/* ─────────── Tech Metric ─────────── */
-function TechMetric({ icon: Icon, label, value, color }) {
+
+
+/* Tech Metric */
+
+const TechMetric = memo(function TechMetric({ icon: Icon, label, value, color }) {
+
   return (
+
     <div className="ov-tech-metric">
+
       <div className="ov-tech-metric-header">
+
         <Icon size={10} style={{ color }} />
+
         <span>{label}</span>
+
       </div>
+
       <p className="ov-tech-metric-value">{value}</p>
+
     </div>
+
   )
-}
+
+})

@@ -21,12 +21,12 @@
   background:
     linear-gradient(180deg, rgba(8, 12, 24, 0.92) 0%, rgba(3, 7, 18, 0.88) 100%);
   box-shadow:
-    0 0 40px rgba(0, 240, 255, 0.08),
-    0 20px 80px rgba(0, 0, 0, 0.55),
+    0 0 18px rgba(0, 240, 255, 0.05),
+    0 14px 38px rgba(0, 0, 0, 0.42),
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     inset 0 -1px 0 rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(32px) saturate(1.4);
-  -webkit-backdrop-filter: blur(32px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.12);
+  -webkit-backdrop-filter: blur(14px) saturate(1.12);
   overflow: hidden;
   position: relative;
 }
@@ -202,6 +202,99 @@
   color: rgba(255, 255, 255, 0.12);
   -webkit-app-region: drag;
   app-region: drag;
+}
+
+.ov-profiler {
+  margin: 0 12px 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(5, 10, 20, 0.72);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.ov-profiler-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  color: #8ea0b8;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.ov-profiler-row strong {
+  color: #f4f7fb;
+  font-weight: 900;
+}
+
+.ov-profiler-row.muted {
+  color: #66748a;
+  margin-top: 3px;
+}
+
+.ov-production-card {
+  margin: 0 12px 10px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(5, 10, 20, 0.86);
+}
+
+.ov-production-main,
+.ov-production-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ov-production-symbol {
+  display: block;
+  color: #f8fbff;
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.ov-production-risk {
+  display: block;
+  margin-top: 5px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.ov-production-signal {
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+
+.ov-production-bottom {
+  margin-top: 6px;
+}
+
+.ov-production-confidence {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  font-family: 'JetBrains Mono', monospace;
+}
+
+.ov-production-confidence strong {
+  color: #f8fbff;
+  font-size: 18px;
+}
+
+.ov-production-confidence span {
+  max-width: 160px;
+  color: #74849a;
+  font-size: 8px;
+  text-align: right;
+  text-transform: uppercase;
 }
 
 /* ─── Body ─── */
@@ -922,12 +1015,12 @@
     linear-gradient(135deg, color-mix(in srgb, var(--accent-primary, #22d3ee) 14%, transparent), transparent 48%),
     rgba(5, 11, 24, 0.72);
   box-shadow:
-    0 34px 120px rgba(0, 0, 0, 0.56),
-    0 0 54px color-mix(in srgb, var(--accent-primary, #22d3ee) 18%, transparent),
+    0 22px 58px rgba(0, 0, 0, 0.46),
+    0 0 24px color-mix(in srgb, var(--accent-primary, #22d3ee) 10%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.32),
     inset 0 -1px 0 rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(42px) saturate(1.35);
-  -webkit-backdrop-filter: blur(42px) saturate(1.35);
+  backdrop-filter: blur(16px) saturate(1.12);
+  -webkit-backdrop-filter: blur(16px) saturate(1.12);
 }
 
 .ov-panel::before {
@@ -1081,4 +1174,40 @@
 
 .ov-body::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--accent-primary, #22d3ee) 28%, transparent);
+}
+
+html[data-perf-mode='production'] .ov-panel,
+html[data-perf-mode='safe'] .ov-panel {
+  border-radius: 10px;
+  background: rgba(5, 10, 20, 0.94);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html[data-perf-mode='production'] .ov-panel::before,
+html[data-perf-mode='production'] .ov-panel::after,
+html[data-perf-mode='safe'] .ov-panel::before,
+html[data-perf-mode='safe'] .ov-panel::after {
+  display: none;
+}
+
+html[data-perf-mode='production'] .ov-panel *,
+html[data-perf-mode='safe'] .ov-panel * {
+  animation: none !important;
+  transition: none !important;
+  filter: none !important;
+  text-shadow: none !important;
+}
+
+html[data-perf-mode='production'] .ov-root {
+  padding: 6px;
+}
+
+html[data-perf-mode='production'] .ov-panel {
+  width: min(320px, calc(100vw - 12px));
+}
+
+html[data-perf-mode='production'] .ov-drag-indicator {
+  padding-bottom: 4px;
 }

@@ -12,7 +12,7 @@ export default function MarketPulseProvider() {
   useEffect(() => {
     if (!useSocket) setStreamStatus('http-polling')
     checkBackendAndFetch()
-    const interval = window.setInterval(checkBackendAndFetch, useSocket ? 30000 : 12000)
+    const interval = window.setInterval(checkBackendAndFetch, useSocket ? 60000 : 30000)
     return () => window.clearInterval(interval)
   }, [checkBackendAndFetch, setStreamStatus, useSocket])
 

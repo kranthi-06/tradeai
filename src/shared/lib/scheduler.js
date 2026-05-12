@@ -15,10 +15,13 @@ export function cancelIdleTask(id) {
   window.clearTimeout(id)
 }
 
-export function createFrameBatcher(flush, frameBudgetMs = 50) {
+export function createFrameBatcher(flush, frameBudgetMs = 50, options = {}) {
   let queue = []
   let timer = null
   let frame = null
+  const maxQueue = Math.max(1, Number(options.maxQueue) || 24)
+  const onDrop = typeof options.onDrop === 'function' ? options.onDrop : null
+  const onFlush = typeof options.onFlush === 'function' ? options.onFlush : null
 
   const clearScheduled = () => {
     if (timer) window.clearTimeout(timer)
@@ -32,11 +35,16 @@ export function createFrameBatcher(flush, frameBudgetMs = 50) {
     if (queue.length === 0) return
     const batch = queue
     queue = []
+    onFlush?.({ batchSize: batch.length, queueDepth: 0 })
     flush(batch)
   }
 
   return {
     push(item) {
+      if (queue.length >= maxQueue) {
+        const dropped = queue.splice(0, queue.length - maxQueue + 1)
+        onDrop?.({ dropped: dropped.length, queueDepth: queue.length })
+      }
       queue.push(item)
       if (timer || frame) return
       frame = window.requestAnimationFrame(run)

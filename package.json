@@ -10,6 +10,8 @@
     "preview": "vite preview",
     "desktop:dev": "set ELECTRON_RUN_AS_NODE=&& electron .",
     "desktop:prod": "npm run build && set ELECTRON_RUN_AS_NODE=&& set ELECTRON_RENDERER=file&& electron .",
+    "stress:smoke": "backend\\venv\\Scripts\\python.exe ops\\stress\\runtime_stress.py --scenario smoke --duration-min 1",
+    "stress:runtime": "backend\\venv\\Scripts\\python.exe ops\\stress\\runtime_stress.py",
     "package:dir": "npm run build && set CSC_IDENTITY_AUTO_DISCOVERY=false&& set ELECTRON_BUILDER_CACHE=.electron-builder-cache&& electron-builder --dir",
     "package:win": "npm run build && set CSC_IDENTITY_AUTO_DISCOVERY=false&& set ELECTRON_BUILDER_CACHE=.electron-builder-cache&& electron-builder --win nsis"
   },

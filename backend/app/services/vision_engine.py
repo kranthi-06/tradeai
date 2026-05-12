@@ -312,6 +312,27 @@ class ChartVisionEngine:
         self._model = None
         self._model_signature = None
         self._gpu_available_cached: Optional[bool] = None
+        self.performance_mode = "balanced"
+        self.adaptive_frame_skip = True
+        self.idle_mode_enabled = True
+        self.max_processing_latency_ms = 320.0
+        self.frame_activity_threshold = 1.15
+        self.idle_after_frames = 5
+        self.ocr_confidence_floor = 30.0
+        self.yolo_imgsz = 448
+        self.yolo_confidence = 0.45
+        self.inference_timeout_seconds = 8.0
+        self.inference_timeout_count = 0
+        self.last_recovery_at: Optional[str] = None
+        self._inference_cooldown_until = 0.0
+        self._last_frame_signature = None
+        self._last_activity_score: Optional[float] = None
+        self._last_active_frame_at = time.perf_counter()
+        self._consecutive_inactive_frames = 0
+        self.skipped_frame_count = 0
+        self.dropped_frame_count = 0
+        self.inactive_frame_count = 0
+        self._last_yolo_skipped = False
 
         repo_root = Path(__file__).resolve().parents[3]
         vision_root = repo_root / "vision"
@@ -381,10 +402,8 @@ class ChartVisionEngine:
         self.strategy_mode = str(config.get("strategy_mode") or self.strategy_mode or "scalping").strip().lower()
         if self.strategy_mode not in STRATEGY_PROFILES:
             self.strategy_mode = "scalping"
-        self.stream_interval_seconds = max(0.1, float(config.get("stream_interval_seconds", 0.25)))
+        self._apply_performance_config(config)
         self._adaptive_stream_interval = self.stream_interval_seconds
-        self.ocr_interval_frames = max(1, int(config.get("ocr_interval_frames", 2)))
-        self.yolo_interval_frames = max(1, int(config.get("yolo_interval_frames", 3)))
         self.started_at = _utc_now()
         self.last_error = None
         self.frame_count = 0
@@ -403,6 +422,17 @@ class ChartVisionEngine:
         self._consecutive_empty_frames = 0
         self._last_pipeline = {}
         self._yolo_unavailable = False
+        self._last_frame_signature = None
+        self._last_activity_score = None
+        self._last_active_frame_at = time.perf_counter()
+        self._consecutive_inactive_frames = 0
+        self.skipped_frame_count = 0
+        self.dropped_frame_count = 0
+        self.inactive_frame_count = 0
+        self._last_yolo_skipped = False
+        self.inference_timeout_count = 0
+        self.last_recovery_at = None
+        self._inference_cooldown_until = 0.0
         self._signal_memory.clear()
         self._trend_memory.clear()
         self._pattern_memory.clear()
@@ -460,6 +490,86 @@ class ChartVisionEngine:
         self._warmup_task = None
         return self.status()
 
+    async def update_config(self, config: Optional[Dict] = None) -> Dict:
+        self._apply_performance_config(config or {})
+        self._adaptive_stream_interval = max(self._adaptive_stream_interval, self.stream_interval_seconds)
+        return self.status()
+
+    def _apply_performance_config(self, config: Dict):
+        mode = str(config.get("performance_mode") or self.performance_mode or "balanced").strip().lower()
+        if mode not in {"production", "safe", "balanced", "full"}:
+            mode = "balanced"
+
+        profiles = {
+            "production": {
+                "interval": 0.50,
+                "ocr": 12,
+                "yolo": 14,
+                "imgsz": 320,
+                "conf": 0.55,
+                "latency": 220.0,
+                "confidence_floor": 45.0,
+                "activity": 1.45,
+                "idle_after": 3,
+                "timeout": 5.0,
+            },
+            "safe": {
+                "interval": 0.35,
+                "ocr": 8,
+                "yolo": 10,
+                "imgsz": 384,
+                "conf": 0.50,
+                "latency": 260.0,
+                "confidence_floor": 38.0,
+                "activity": 1.30,
+                "idle_after": 4,
+                "timeout": 6.0,
+            },
+            "balanced": {
+                "interval": 0.22,
+                "ocr": 4,
+                "yolo": 5,
+                "imgsz": 448,
+                "conf": 0.45,
+                "latency": 320.0,
+                "confidence_floor": 30.0,
+                "activity": 1.15,
+                "idle_after": 5,
+                "timeout": 8.0,
+            },
+            "full": {
+                "interval": 0.16,
+                "ocr": 2,
+                "yolo": 3,
+                "imgsz": 512,
+                "conf": 0.40,
+                "latency": 420.0,
+                "confidence_floor": 20.0,
+                "activity": 0.95,
+                "idle_after": 8,
+                "timeout": 10.0,
+            },
+        }
+        profile = profiles[mode]
+
+        requested_interval = float(config.get("stream_interval_seconds", self.stream_interval_seconds or profile["interval"]))
+        requested_ocr = int(config.get("ocr_interval_frames", self.ocr_interval_frames or profile["ocr"]))
+        requested_yolo = int(config.get("yolo_interval_frames", self.yolo_interval_frames or profile["yolo"]))
+
+        self.performance_mode = mode
+        self.adaptive_frame_skip = bool(config.get("adaptive_frame_skip", self.adaptive_frame_skip))
+        self.idle_mode_enabled = bool(config.get("idle_mode_enabled", self.idle_mode_enabled))
+        self.stream_interval_seconds = max(profile["interval"], requested_interval, 0.1)
+        self.ocr_interval_frames = max(profile["ocr"], requested_ocr, 1)
+        self.yolo_interval_frames = max(profile["yolo"], requested_yolo, 1)
+        self.max_processing_latency_ms = float(config.get("max_processing_latency_ms", profile["latency"]))
+        self.frame_activity_threshold = float(config.get("frame_activity_threshold", profile["activity"]))
+        self.idle_after_frames = max(1, int(config.get("idle_after_frames", profile["idle_after"])))
+        self.ocr_confidence_floor = float(config.get("ocr_confidence_floor", profile["confidence_floor"]))
+        self.yolo_imgsz = int(config.get("yolo_imgsz", profile["imgsz"]))
+        self.yolo_confidence = float(config.get("yolo_confidence", profile["conf"]))
+        self.inference_timeout_seconds = float(config.get("inference_timeout_seconds", profile["timeout"]))
+
     def status(self) -> Dict:
         debug = self.last_source_debug or {}
         return {
@@ -479,6 +589,13 @@ class ChartVisionEngine:
             "last_frame_timestamp": self.last_frame_timestamp,
             "last_processed_frame_timestamp": self.last_processed_frame_timestamp,
             "processing_latency_ms": self.processing_latency_ms,
+            "performance_mode": self.performance_mode,
+            "adaptive_frame_skip": self.adaptive_frame_skip,
+            "idle_mode_enabled": self.idle_mode_enabled,
+            "idle_mode": self._in_idle_mode(),
+            "inference_timeout_seconds": self.inference_timeout_seconds,
+            "inference_timeout_count": self.inference_timeout_count,
+            "last_recovery_at": self.last_recovery_at,
             "strategy_mode": self.strategy_mode,
             "strategy_name": self._strategy_profile().get("name"),
             "memory": {
@@ -515,6 +632,10 @@ class ChartVisionEngine:
             "ocr_latency_ms": self.ocr_latency_ms,
             "yolo_latency_ms": self.yolo_latency_ms,
             "adaptive_interval_ms": round(self._adaptive_stream_interval * 1000, 1),
+            "dropped_frame_count": self.dropped_frame_count,
+            "skipped_frame_count": self.skipped_frame_count,
+            "inactive_frame_count": self.inactive_frame_count,
+            "frame_activity_score": self._last_activity_score,
             "active_window_title": debug.get("active_window_title"),
             "captured_window_title": debug.get("captured_window_title"),
             "monitor_source": debug.get("monitor_source"),
@@ -573,6 +694,15 @@ class ChartVisionEngine:
             "roi_reused": self._last_pipeline.get("roi_reused"),
             "yolo_skipped": self._last_pipeline.get("yolo_skipped"),
             "yolo_device": self._last_pipeline.get("yolo_device"),
+            "performance_mode": self.performance_mode,
+            "idle_mode": self._in_idle_mode(),
+            "frame_activity_score": self._last_activity_score,
+            "dropped_frame_count": self.dropped_frame_count,
+            "skipped_frame_count": self.skipped_frame_count,
+            "inactive_frame_count": self.inactive_frame_count,
+            "frame_queue_depth": 0,
+            "frame_skip_reason": self._last_pipeline.get("skip_reason"),
+            "inference_timeout_count": self.inference_timeout_count,
             "pipeline": self._last_pipeline,
             "last_processed_frame_timestamp": _utc_now(),
         }
@@ -583,32 +713,36 @@ class ChartVisionEngine:
         if signal_payload:
             quant = self._quant_decision_engine(vision, screen_text, signal_payload, indicators)
             signal_payload.update(quant)
-            execution = self._trade_lifecycle_engine(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(execution)
-            meta = self._meta_intelligence_engine(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(meta)
-            cognitive = self._cognitive_architecture_engine(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(cognitive)
-            decision = cognitive.get("cognitive_decision") or {}
-            if decision.get("final_signal") and decision.get("final_signal") != signal_payload.get("signal"):
-                signal_payload["signal"] = decision["final_signal"]
-                signal_payload["confidence"] = decision.get("final_confidence", signal_payload.get("confidence"))
-                signal_payload.setdefault("reasons", [])
-                signal_payload["reasons"] = list(signal_payload.get("reasons") or [])[:4] + [decision.get("reason")]
-            simulation = self._strategic_simulation_engine(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(simulation)
-            evolution = self._self_evolving_intelligence_engine(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(evolution)
-            collective = self._collective_intelligence_ecosystem(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(collective)
-            civilization = self._strategic_civilization_layer(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(civilization)
-            synthetic = self._synthetic_economic_reality_layer(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(synthetic)
-            multiverse = self._economic_multiverse_layer(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(multiverse)
-            ontology = self._ontological_cognition_layer(vision, screen_text, signal_payload, indicators)
-            signal_payload.update(ontology)
+            signal_payload["performance_mode"] = self.performance_mode
+            if self.performance_mode != "production":
+                execution = self._trade_lifecycle_engine(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(execution)
+            if self._should_run_meta_intelligence(vision):
+                meta = self._meta_intelligence_engine(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(meta)
+                cognitive = self._cognitive_architecture_engine(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(cognitive)
+                decision = cognitive.get("cognitive_decision") or {}
+                if decision.get("final_signal") and decision.get("final_signal") != signal_payload.get("signal"):
+                    signal_payload["signal"] = decision["final_signal"]
+                    signal_payload["confidence"] = decision.get("final_confidence", signal_payload.get("confidence"))
+                    signal_payload.setdefault("reasons", [])
+                    signal_payload["reasons"] = list(signal_payload.get("reasons") or [])[:4] + [decision.get("reason")]
+            if self._should_run_deep_intelligence(vision):
+                simulation = self._strategic_simulation_engine(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(simulation)
+                evolution = self._self_evolving_intelligence_engine(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(evolution)
+                collective = self._collective_intelligence_ecosystem(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(collective)
+                civilization = self._strategic_civilization_layer(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(civilization)
+                synthetic = self._synthetic_economic_reality_layer(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(synthetic)
+                multiverse = self._economic_multiverse_layer(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(multiverse)
+                ontology = self._ontological_cognition_layer(vision, screen_text, signal_payload, indicators)
+                signal_payload.update(ontology)
         self._remember_frame(vision, screen_text, signal_payload, indicators)
         self.frame_count += 1
         timestamp = _utc_now()
@@ -633,12 +767,49 @@ class ChartVisionEngine:
         while self.active:
             loop_start = time.perf_counter()
             try:
-                frame = await self.next_signal()
+                cooldown_remaining = self._inference_cooldown_until - time.perf_counter()
+                if cooldown_remaining > 0:
+                    await asyncio.sleep(min(cooldown_remaining, self._adaptive_stream_interval))
+                    continue
+
+                frame = await asyncio.wait_for(self.next_signal(), timeout=self.inference_timeout_seconds)
                 frame["type"] = "vision_stream_frame"
                 if self._publish_frame is not None:
                     await self._publish_frame(self._compact_stream_frame(frame))
             except asyncio.CancelledError:
                 raise
+            except asyncio.TimeoutError:
+                self.inference_timeout_count += 1
+                self.last_error = f"Inference timeout after {self.inference_timeout_seconds:.1f}s"
+                self.last_recovery_at = _utc_now()
+                self._consecutive_empty_frames += 1
+                self._adaptive_stream_interval = max(self._adaptive_stream_interval, min(1.5, self.stream_interval_seconds * 2.5))
+                self._inference_cooldown_until = time.perf_counter() + min(2.0, self._adaptive_stream_interval)
+                if self._publish_frame is not None:
+                    await self._publish_frame({
+                        "type": "vision_stream_error",
+                        "timestamp": _utc_now(),
+                        "source": "screen",
+                        "symbol": None,
+                        "timeframe": None,
+                        "signal_payload": {},
+                        "signal": {},
+                        "indicators": {},
+                        "vision": {
+                            "chart_detected": False,
+                            "patterns": [],
+                            "source_debug": {
+                                **self.last_source_debug,
+                                "performance_mode": self.performance_mode,
+                                "backend_health": "recovering",
+                                "recovery_reason": "inference_timeout",
+                                "last_recovery_at": self.last_recovery_at,
+                                "inference_timeout_count": self.inference_timeout_count,
+                                "adaptive_interval_ms": round(self._adaptive_stream_interval * 1000, 1),
+                            },
+                            "error": self.last_error,
+                        },
+                    })
             except Exception as exc:
                 self.last_error = str(exc)
                 self._consecutive_empty_frames += 1
@@ -667,7 +838,10 @@ class ChartVisionEngine:
     def _compact_stream_frame(self, frame: Dict) -> Dict:
         signal_payload = frame.get("signal_payload") or frame.get("signal") or {}
         vision = frame.get("vision") or {}
-        compact_signal = self._compact_for_stream(signal_payload, max_depth=3, list_limit=6, dict_limit=36)
+        list_limit = 3 if self.performance_mode == "production" else 4 if self.performance_mode == "safe" else 6
+        dict_limit = 18 if self.performance_mode == "production" else 24 if self.performance_mode == "safe" else 36
+        max_depth = 2 if self.performance_mode in {"production", "safe"} else 3
+        compact_signal = self._compact_for_stream(signal_payload, max_depth=max_depth, list_limit=list_limit, dict_limit=dict_limit)
         compact_vision = self._compact_for_stream({
             "chart_detected": vision.get("chart_detected"),
             "chart_area": vision.get("chart_area"),
@@ -682,8 +856,9 @@ class ChartVisionEngine:
             "support_levels": vision.get("support_levels"),
             "resistance_levels": vision.get("resistance_levels"),
             "source_debug": vision.get("source_debug"),
-            "context": vision.get("context"),
-        }, max_depth=3, list_limit=6, dict_limit=32)
+            "pipeline": vision.get("pipeline"),
+            "context": None if self.performance_mode in {"production", "safe"} else vision.get("context"),
+        }, max_depth=max_depth, list_limit=list_limit, dict_limit=dict_limit)
         return {
             "type": frame.get("type"),
             "timestamp": frame.get("timestamp"),
@@ -692,12 +867,15 @@ class ChartVisionEngine:
             "timeframe": frame.get("timeframe"),
             "signal_payload": compact_signal,
             "signal": compact_signal,
-            "indicators": self._compact_for_stream(frame.get("indicators") or {}, max_depth=2, list_limit=6, dict_limit=32),
+            "indicators": self._compact_for_stream(frame.get("indicators") or {}, max_depth=2, list_limit=list_limit, dict_limit=24),
             "vision": compact_vision,
             "stream_debug": {
                 "compacted": True,
                 "signal_keys": len(signal_payload) if isinstance(signal_payload, dict) else 0,
                 "vision_keys": len(vision) if isinstance(vision, dict) else 0,
+                "performance_mode": self.performance_mode,
+                "skipped_frame_count": self.skipped_frame_count,
+                "dropped_frame_count": self.dropped_frame_count,
             },
         }
 
@@ -759,18 +937,33 @@ class ChartVisionEngine:
 
     def _read_frame_context(self, frame, capture_info: Optional[Dict] = None) -> Tuple[Dict, Dict]:
         source_key = (capture_info or {}).get("source_key") or (capture_info or {}).get("active_window_title") or "screen"
+        source_changed = source_key != self._last_source_key
         if source_key != self._last_source_key:
             self._last_source_key = source_key
             self._last_source_change_at = _utc_now()
             self._last_text_fields = None
             self._last_chart_area = None
             self._last_chart_source_key = None
+            self._last_frame_signature = None
             self._roi_reuse_count = 0
 
+        activity_score = self._frame_activity_score(frame)
+        skip_reason = self._frame_skip_reason(activity_score, source_changed)
+        if skip_reason and self.last_vision:
+            self.skipped_frame_count += 1
+            self.dropped_frame_count += 1
+            screen_text = dict(self._last_text_fields or {})
+            screen_text["cached"] = True
+            screen_text["source_key"] = source_key
+            self.ocr_latency_ms = 0.0
+            self.yolo_latency_ms = 0.0
+            return self._cached_vision_for_skipped_frame(skip_reason, activity_score), screen_text
+
+        ocr_interval = self._effective_ocr_interval()
         should_ocr = (
             self._last_text_fields is None
             or self._last_text_source_key != source_key
-            or self.frame_count % self.ocr_interval_frames == 0
+            or self.frame_count % ocr_interval == 0
         )
 
         if should_ocr:
@@ -787,6 +980,121 @@ class ChartVisionEngine:
         screen_text["source_key"] = source_key
         vision = self._extract_vision_features(frame, screen_text)
         return vision, screen_text
+
+    def _frame_activity_score(self, frame) -> Optional[float]:
+        opencv = _ensure_cv2()
+        numpy = _ensure_numpy()
+        if frame is None or opencv is None or numpy is None:
+            self._last_activity_score = None
+            return None
+
+        try:
+            sample = opencv.resize(frame, (32, 18), interpolation=opencv.INTER_AREA)
+            if len(sample.shape) == 3:
+                sample = opencv.cvtColor(sample, opencv.COLOR_BGR2GRAY)
+            signature = sample.astype("float32")
+            if self._last_frame_signature is None:
+                score = 999.0
+            else:
+                score = float(numpy.mean(numpy.abs(signature - self._last_frame_signature)))
+            self._last_frame_signature = signature
+            self._last_activity_score = round(score, 3)
+
+            if score < self.frame_activity_threshold:
+                self._consecutive_inactive_frames += 1
+                self.inactive_frame_count += 1
+            else:
+                self._consecutive_inactive_frames = 0
+                self._last_active_frame_at = time.perf_counter()
+            return self._last_activity_score
+        except Exception:
+            self._last_activity_score = None
+            return None
+
+    def _frame_skip_reason(self, activity_score: Optional[float], source_changed: bool) -> Optional[str]:
+        if not self.adaptive_frame_skip or source_changed or not self.last_vision:
+            return None
+        if activity_score is None or activity_score >= self.frame_activity_threshold:
+            return None
+
+        slow_pipeline = (self.processing_latency_ms or 0) > self.max_processing_latency_ms
+        if slow_pipeline and self.frame_count % 2 != 0:
+            return "slow_inference_backpressure"
+
+        if self.idle_mode_enabled and self._in_idle_mode():
+            interval = self._effective_skip_interval()
+            if self.frame_count % interval != 0:
+                return "idle_inactive_frame"
+        return None
+
+    def _cached_vision_for_skipped_frame(self, reason: str, activity_score: Optional[float]) -> Dict:
+        vision = dict(self.last_vision or {})
+        pipeline = {
+            **(self._last_pipeline or {}),
+            "frame_skipped": True,
+            "skip_reason": reason,
+            "frame_activity_score": activity_score,
+            "idle_mode": self._in_idle_mode(),
+            "skipped_frame_count": self.skipped_frame_count,
+            "dropped_frame_count": self.dropped_frame_count,
+            "inactive_frame_count": self.inactive_frame_count,
+            "frame_queue_depth": 0,
+            "performance_mode": self.performance_mode,
+            "yolo_skipped": True,
+            "ocr_cached": True,
+        }
+        self._last_pipeline = pipeline
+        vision["pipeline"] = pipeline
+        vision["frame_count"] = self.frame_count
+        vision["ocr_cached"] = True
+        vision["debug"] = {
+            **(vision.get("debug") or {}),
+            "active_inference_path": "cached-skip",
+            "skip_reason": reason,
+            "frame_activity_score": activity_score,
+        }
+        return vision
+
+    def _effective_skip_interval(self) -> int:
+        base = {"production": 6, "safe": 5, "balanced": 4, "full": 3}.get(self.performance_mode, 4)
+        if (self.processing_latency_ms or 0) > self.max_processing_latency_ms:
+            return max(2, base - 2)
+        return base
+
+    def _effective_ocr_interval(self) -> int:
+        interval = self.ocr_interval_frames
+        if self._in_idle_mode():
+            interval *= 3
+        if (self.processing_latency_ms or 0) > self.max_processing_latency_ms:
+            interval *= 2
+        return max(1, interval)
+
+    def _effective_yolo_interval(self) -> int:
+        interval = self.yolo_interval_frames
+        if self._in_idle_mode():
+            interval *= 2
+        if (self.processing_latency_ms or 0) > self.max_processing_latency_ms:
+            interval *= 2
+        return max(1, interval)
+
+    def _in_idle_mode(self) -> bool:
+        return self.idle_mode_enabled and self._consecutive_inactive_frames >= self.idle_after_frames
+
+    def _should_run_meta_intelligence(self, vision: Dict) -> bool:
+        if self.performance_mode in {"production", "safe"}:
+            return False
+        pipeline = vision.get("pipeline") or {}
+        if pipeline.get("frame_skipped") or self._in_idle_mode():
+            return False
+        return True
+
+    def _should_run_deep_intelligence(self, vision: Dict) -> bool:
+        if self.performance_mode != "full":
+            return False
+        pipeline = vision.get("pipeline") or {}
+        if pipeline.get("frame_skipped") or self._in_idle_mode():
+            return False
+        return True
 
     def _capture_screen(self):
         capture = self._capture_active_source()
@@ -832,6 +1140,14 @@ class ChartVisionEngine:
                     "ocr_latency_ms": self.ocr_latency_ms,
                     "yolo_latency_ms": self.yolo_latency_ms,
                     "adaptive_interval_ms": round(self._adaptive_stream_interval * 1000, 1),
+                    "performance_mode": self.performance_mode,
+                    "idle_mode": self._in_idle_mode(),
+                    "frame_activity_score": self._last_activity_score,
+                    "dropped_frame_count": self.dropped_frame_count,
+                    "skipped_frame_count": self.skipped_frame_count,
+                    "inactive_frame_count": self.inactive_frame_count,
+                    "frame_queue_depth": 0,
+                    "frame_skip_reason": self._last_pipeline.get("skip_reason"),
                     "frame_count": self.frame_count,
                     "source_changed_at": self._last_source_change_at,
                     "backend_health": "healthy",
@@ -1232,9 +1548,21 @@ class ChartVisionEngine:
             "roi_reused": roi_reused,
             "roi_reuse_count": self._roi_reuse_count,
             "yolo_latency_ms": self.yolo_latency_ms,
-            "yolo_skipped": self.frame_count % self.yolo_interval_frames != 0,
+            "yolo_skipped": self._last_yolo_skipped,
             "yolo_device": "cuda" if self._gpu_available() else "cpu",
             "model_warmed": self._model_warmed,
+            "frame_skipped": False,
+            "skip_reason": None,
+            "frame_activity_score": self._last_activity_score,
+            "idle_mode": self._in_idle_mode(),
+            "skipped_frame_count": self.skipped_frame_count,
+            "dropped_frame_count": self.dropped_frame_count,
+            "inactive_frame_count": self.inactive_frame_count,
+            "frame_queue_depth": 0,
+            "performance_mode": self.performance_mode,
+            "ocr_cached": bool(text_fields.get("cached")),
+            "effective_ocr_interval": self._effective_ocr_interval(),
+            "effective_yolo_interval": self._effective_yolo_interval(),
         }
 
         return {
@@ -2094,8 +2422,10 @@ class ChartVisionEngine:
 
     def _run_yolo(self, frame, chart_area: Optional[Dict] = None) -> List[str]:
         self.model_path = self._resolve_model_path()
+        effective_interval = self._effective_yolo_interval()
         if self._yolo_unavailable:
             self.yolo_latency_ms = None
+            self._last_yolo_skipped = False
             return []
         yolo_cls = _ensure_yolo()
         if yolo_cls is None or self.model_path is None:
@@ -2103,20 +2433,29 @@ class ChartVisionEngine:
             self._model_signature = None
             self._last_yolo_detections = []
             self.yolo_latency_ms = None
+            self._last_yolo_skipped = False
             if yolo_cls is None:
                 self._yolo_unavailable = True
             return []
-        if self.frame_count % self.yolo_interval_frames != 0 and self._last_yolo_detections:
+        if self.frame_count % effective_interval != 0 and self._last_yolo_detections:
             self.yolo_latency_ms = 0.0
+            self._last_yolo_skipped = True
             return self._last_yolo_detections
         try:
+            self._last_yolo_skipped = False
             model_signature = self._model_file_signature(self.model_path)
             if self._model is None or self._model_signature != model_signature:
                 self._model = yolo_cls(str(self.model_path))
                 self._model_signature = model_signature
             source_frame = self._crop(frame, chart_area) if chart_area else frame
             started = time.perf_counter()
-            kwargs = {"source": source_frame, "save": False, "imgsz": 512, "conf": 0.4, "verbose": False}
+            kwargs = {
+                "source": source_frame,
+                "save": False,
+                "imgsz": self.yolo_imgsz,
+                "conf": self.yolo_confidence,
+                "verbose": False,
+            }
             device = self._yolo_device()
             if device is not None:
                 kwargs["device"] = device
@@ -2134,6 +2473,7 @@ class ChartVisionEngine:
         except Exception as exc:  # pragma: no cover - model/runtime dependent
             self.last_error = str(exc)
             self.yolo_latency_ms = None
+            self._last_yolo_skipped = False
             self._last_yolo_detections = []
             return []
 
@@ -2184,7 +2524,7 @@ class ChartVisionEngine:
                     if not raw:
                         continue
                     conf = _safe_float(data.get("conf", [0])[index], 0)
-                    if conf is not None and conf < 20:
+                    if conf is not None and conf < self.ocr_confidence_floor:
                         continue
                     x = left + int(float(data["left"][index]) / scale)
                     y = top + int(float(data["top"][index]) / scale)
@@ -6554,7 +6894,13 @@ class ChartVisionEngine:
             numpy = _ensure_numpy()
             if numpy is not None:
                 sample = numpy.zeros((320, 320, 3), dtype="uint8")
-                kwargs = {"source": sample, "save": False, "imgsz": 320, "conf": 0.5, "verbose": False}
+                kwargs = {
+                    "source": sample,
+                    "save": False,
+                    "imgsz": min(self.yolo_imgsz, 384),
+                    "conf": max(self.yolo_confidence, 0.5),
+                    "verbose": False,
+                }
                 device = self._yolo_device()
                 if device is not None:
                     kwargs["device"] = device
@@ -6564,13 +6910,19 @@ class ChartVisionEngine:
             self.last_error = str(exc)
 
     def _adapt_stream_interval(self, chart_detected: bool):
+        if self._in_idle_mode():
+            idle_targets = {"production": 1.2, "safe": 0.95, "balanced": 0.75, "full": 0.55}
+            target = max(self.stream_interval_seconds, idle_targets.get(self.performance_mode, 0.75))
+            self._adaptive_stream_interval = (self._adaptive_stream_interval * 0.55) + (target * 0.45)
+            return
+
         if chart_detected:
             self._consecutive_empty_frames = 0
             latency = self.processing_latency_ms or 0
             target = self.stream_interval_seconds
-            if latency > 450:
+            if latency > self.max_processing_latency_ms * 1.6:
                 target = max(target, 0.45)
-            elif latency > 260:
+            elif latency > self.max_processing_latency_ms:
                 target = max(target, 0.32)
             self._adaptive_stream_interval = (self._adaptive_stream_interval * 0.7) + (target * 0.3)
             return

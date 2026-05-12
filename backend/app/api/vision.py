@@ -63,6 +63,22 @@ class LiveReadingRequest(BaseModel):
     strategy_mode: str = "scalping"
     ocr_interval_frames: int = 2
     yolo_interval_frames: int = 3
+    performance_mode: str = "balanced"
+    adaptive_frame_skip: bool = True
+    idle_mode_enabled: bool = True
+    max_processing_latency_ms: float = 320.0
+    inference_timeout_seconds: float = 8.0
+
+
+class VisionRuntimeConfig(BaseModel):
+    performance_mode: Optional[str] = None
+    adaptive_frame_skip: Optional[bool] = None
+    idle_mode_enabled: Optional[bool] = None
+    stream_interval_seconds: Optional[float] = None
+    ocr_interval_frames: Optional[int] = None
+    yolo_interval_frames: Optional[int] = None
+    max_processing_latency_ms: Optional[float] = None
+    inference_timeout_seconds: Optional[float] = None
 
 
 @router.get("/status")
@@ -74,6 +90,14 @@ async def get_vision_status():
 async def start_live_reading(payload: LiveReadingRequest):
     result = await vision_engine.start(payload.model_dump())
     await _publish_channel("vision", {"type": "vision_started", "config": payload.model_dump(), "result": result})
+    return result
+
+
+@router.post("/config")
+async def update_live_config(payload: VisionRuntimeConfig):
+    config = {key: value for key, value in payload.model_dump().items() if value is not None}
+    result = await vision_engine.update_config(config)
+    await _publish_channel("vision", {"type": "vision_config_updated", "config": config, "result": result})
     return result
 
 

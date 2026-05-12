@@ -8,6 +8,7 @@ const CHANNELS = new Set([
   'window:set-click-through',
   'window:set-overlay-compact',
   'window:get-runtime-status',
+  'performance:get-snapshot',
   'vision:start-live-reading',
   'vision:stop-live-reading',
 ])
@@ -27,6 +28,7 @@ contextBridge.exposeInMainWorld('neuroTrade', {
   setClickThrough: (enabled) => invoke('window:set-click-through', Boolean(enabled)),
   setOverlayCompact: (compact) => invoke('window:set-overlay-compact', Boolean(compact)),
   getRuntimeStatus: () => invoke('window:get-runtime-status'),
+  getPerformanceSnapshot: () => invoke('performance:get-snapshot'),
   startLiveReading: () => invoke('vision:start-live-reading'),
   stopLiveReading: () => invoke('vision:stop-live-reading'),
   onLiveReadingState: (callback) => {

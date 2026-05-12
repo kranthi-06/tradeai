@@ -1,6 +1,7 @@
 import { lazy, memo, Suspense, useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useOSStore } from '../../store'
+import { usePerformanceStore } from '../../store/performanceStore'
 import MarketPulseProvider from './MarketPulseProvider'
 import WindowManager from './WindowManager'
 import OSSidebar from './OSSidebar'
@@ -84,10 +85,19 @@ const BootSequence = memo(function BootSequence({ onComplete }) {
   )
 })
 
+
+
 export default function OSLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const [booting, setBooting] = useState(true)
   const mode = useOSStore((state) => state.mode)
+
+  useEffect(() => {
+    const startMonitor = usePerformanceStore.getState().startMonitoring
+    const stopMonitor = usePerformanceStore.getState().stopMonitoring
+    startMonitor()
+    return () => stopMonitor()
+  }, [])
 
   useEffect(() => {
     const root = document.documentElement
@@ -123,27 +133,9 @@ export default function OSLayout() {
         >
           <MarketPulseProvider />
           
-          {/* Background cinematic effects */}
+          {/* Lightweight background — heavy effects removed for performance */}
           <div className="os-cinematic-bg" aria-hidden="true">
-            <div className="bg-glow blue-glow" />
-            <div className="bg-glow cyan-glow" />
-            <div className="bg-glow violet-glow" />
-            <div className="ambient-horizon" />
-            <div className="ambient-light-field" />
             <div className="os-grid" />
-            <div className="ambient-noise" />
-            <div className="ambient-particle-field">
-              {PARTICLES.map((particle) => (
-                <span
-                  key={particle.id}
-                  style={{
-                    '--i': particle.id,
-                    '--x': particle.x,
-                    '--y': particle.y,
-                  }}
-                />
-              ))}
-            </div>
           </div>
 
           <SystemStatusLayer />
