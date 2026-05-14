@@ -65,6 +65,11 @@ Vercel settings:
 - Output directory: `dist`
 - Install command: `npm ci`
 
+The Vercel deployment is web-only: it builds the React/Vite dashboard and the
+lightweight serverless API in `api/index.py`. Native Tauri desktop files are
+excluded from the Vercel upload by `.vercelignore` and are built separately with
+the desktop commands below.
+
 Optional Vercel environment variables:
 
 ```text

@@ -1,20 +1,31 @@
-# Dependencies and local Python environments
+# Dependencies and local environments
 node_modules/
 backend/venv/
 .venv/
 venv/
 
-# Local build and desktop packaging output
+# Local build output
 dist/
 build/
 .vite/
-.electron-builder-cache/
-.asar-inspect/
 release/
-release-fixed/
 
 # Local Vercel metadata should stay on the machine
 .vercel/
+
+# Native desktop runtime is built by Tauri, not Vercel
+src-tauri/
+
+# Backend services and local infrastructure are not part of the Vercel web deploy.
+# Vercel uses the lightweight serverless API in api/index.py.
+backend/
+ops/
+nginx/
+Dockerfile*
+docker-compose*.yml
+railway.json
+render.yaml
+RAILWAY_DEPLOY.md
 
 # Logs and local environment files
 *.log
@@ -45,3 +56,4 @@ vision/*.pt
 vision/models/*.pt
 !vision/models/.gitkeep
 vision/sample_detection.jpg
+vision/
