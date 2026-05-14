@@ -4,6 +4,7 @@ NeuroTrade AI — AI Chat & Explanation API Routes
 from fastapi import APIRouter
 from pydantic import BaseModel
 from typing import Optional, Dict
+from app.services.copilot_intelligence import copilot_intelligence_service
 from app.services.groq_service import groq_service
 
 router = APIRouter(prefix="/ai", tags=["AI Intelligence"])
@@ -27,9 +28,14 @@ class ExplainRequest(BaseModel):
 
 @router.post("/chat")
 async def ai_chat(request: ChatRequest):
-    """AI trading assistant chat endpoint."""
-    response = await groq_service.get_ai_chat_response(request.message, request.context)
-    return {"response": response, "model": "llama-3.3-70b-versatile"}
+    """Institutional structured AI trading assistant endpoint."""
+    intelligence = await copilot_intelligence_service.build_response(request.message, request.context)
+    return {
+        "response": intelligence.get("summary", ""),
+        "intelligence": intelligence,
+        "structured": True,
+        "model": "market-intelligence-stack-v1",
+    }
 
 
 @router.post("/explain")

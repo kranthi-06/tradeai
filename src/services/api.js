@@ -249,6 +249,7 @@ export async function fetchStockAnalysis(symbol) {
 export async function sendAIChat(message, context = null) {
   return fetchApi('/ai/chat', {
     method: 'POST',
+    timeoutMs: 9000,
     body: JSON.stringify({ message, context }),
   })
 }
