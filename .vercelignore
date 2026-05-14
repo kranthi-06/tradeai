@@ -1,0 +1,47 @@
+# Dependencies and local Python environments
+node_modules/
+backend/venv/
+.venv/
+venv/
+
+# Local build and desktop packaging output
+dist/
+build/
+.vite/
+.electron-builder-cache/
+.asar-inspect/
+release/
+release-fixed/
+
+# Local Vercel metadata should stay on the machine
+.vercel/
+
+# Logs and local environment files
+*.log
+*.err.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.env
+.env.*
+!.env.example
+backend/.env
+!backend/.env.example
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Large local model/dataset artifacts
+best.pt
+*.zip
+vision/dataset/
+vision/yolov8_dataset/
+vision/runs/
+vision/*.pt
+vision/models/*.pt
+!vision/models/.gitkeep
+vision/sample_detection.jpg
