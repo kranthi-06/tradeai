@@ -1,0 +1,68 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "NeuroTrade AI",
+  "version": "1.0.0",
+  "identifier": "com.neurotrade.ai",
+  "build": {
+    "beforeDevCommand": "npm run dev -- --host 127.0.0.1",
+    "devUrl": "http://127.0.0.1:3000",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "withGlobalTauri": true,
+    "security": {
+      "csp": null,
+      "freezePrototype": true
+    },
+    "windows": [
+      {
+        "label": "main",
+        "title": "NeuroTrade AI",
+        "url": "index.html",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 1120,
+        "minHeight": 720,
+        "resizable": true,
+        "fullscreen": false,
+        "center": true,
+        "backgroundColor": "#020617",
+        "dragDropEnabled": false,
+        "devtools": false
+      }
+    ]
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "NeuroTrade",
+    "category": "Finance",
+    "shortDescription": "Native AI trading overlay and dashboard.",
+    "longDescription": "NeuroTrade AI is a native desktop trading copilot with realtime chart vision, signal streaming, and an always-on-top overlay.",
+    "resources": {
+      "../backend/app": "backend/app",
+      "../backend/requirements.txt": "backend/requirements.txt",
+      "../backend/venv": "backend/venv",
+      "../best.pt": "best.pt"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["neurotrade"]
+      }
+    }
+  }
+}

@@ -7,6 +7,7 @@ import { RealtimeClient } from '../websocket/realtimeClient'
 
 export function useLiveSignalStream(channel = 'signals', enabled = true) {
   const clientRef = useRef(null)
+  const perfConfigRef = useRef(null)
   const addSignalTick = useSignalStore((state) => state.addSignalTick)
   const setIndicators = useSignalStore((state) => state.setIndicators)
   const setStreamStatus = useSignalStore((state) => state.setStreamStatus)
@@ -14,6 +15,17 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
   const perfConfig = usePerformanceStore((state) => state.config)
   const recordSignalMetrics = usePerformanceStore((state) => state.recordSignalMetrics)
   const recordWsStats = usePerformanceStore((state) => state.recordWsStats)
+
+  useEffect(() => {
+    const options = {
+      batchMs: channel === 'vision' ? perfConfig.wsBatchMs : Math.max(80, Math.round(perfConfig.wsBatchMs / 2)),
+      minMessageIntervalMs: channel === 'vision' ? perfConfig.wsMinIntervalMs : Math.max(40, Math.round(perfConfig.wsMinIntervalMs / 2)),
+      maxQueue: perfConfig.wsMaxQueue,
+      parseInWorker: true,
+    }
+    perfConfigRef.current = options
+    clientRef.current?.updateOptions(options)
+  }, [channel, perfConfig.wsBatchMs, perfConfig.wsMaxQueue, perfConfig.wsMinIntervalMs])
 
   useEffect(() => {
     if (!enabled) return undefined
@@ -45,12 +57,7 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
         const latest = batch[batch.length - 1]
         if (latest) publishFrame(latest)
       },
-      options: {
-        batchMs: channel === 'vision' ? perfConfig.wsBatchMs : Math.max(80, Math.round(perfConfig.wsBatchMs / 2)),
-        minMessageIntervalMs: channel === 'vision' ? perfConfig.wsMinIntervalMs : Math.max(40, Math.round(perfConfig.wsMinIntervalMs / 2)),
-        maxQueue: perfConfig.wsMaxQueue,
-        parseInWorker: true,
-      },
+      options: perfConfigRef.current,
     })
     clientRef.current.connect()
 
@@ -62,9 +69,6 @@ export function useLiveSignalStream(channel = 'signals', enabled = true) {
     addSignalTick,
     channel,
     enabled,
-    perfConfig.wsBatchMs,
-    perfConfig.wsMaxQueue,
-    perfConfig.wsMinIntervalMs,
     recordSignalMetrics,
     recordWsStats,
     setBackendConnected,

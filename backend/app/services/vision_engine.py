@@ -497,11 +497,19 @@ class ChartVisionEngine:
 
     def _apply_performance_config(self, config: Dict):
         mode = str(config.get("performance_mode") or self.performance_mode or "balanced").strip().lower()
-        if mode not in {"production", "safe", "balanced", "full"}:
+        aliases = {
+            "production": "ultra",
+            "safe": "ultra",
+            "ultra_performance": "ultra",
+            "full": "intelligence",
+            "full_intelligence": "intelligence",
+        }
+        mode = aliases.get(mode, mode)
+        if mode not in {"ultra", "balanced", "intelligence"}:
             mode = "balanced"
 
         profiles = {
-            "production": {
+            "ultra": {
                 "interval": 0.50,
                 "ocr": 12,
                 "yolo": 14,
@@ -512,18 +520,6 @@ class ChartVisionEngine:
                 "activity": 1.45,
                 "idle_after": 3,
                 "timeout": 5.0,
-            },
-            "safe": {
-                "interval": 0.35,
-                "ocr": 8,
-                "yolo": 10,
-                "imgsz": 384,
-                "conf": 0.50,
-                "latency": 260.0,
-                "confidence_floor": 38.0,
-                "activity": 1.30,
-                "idle_after": 4,
-                "timeout": 6.0,
             },
             "balanced": {
                 "interval": 0.22,
@@ -537,7 +533,7 @@ class ChartVisionEngine:
                 "idle_after": 5,
                 "timeout": 8.0,
             },
-            "full": {
+            "intelligence": {
                 "interval": 0.16,
                 "ocr": 2,
                 "yolo": 3,
@@ -714,7 +710,7 @@ class ChartVisionEngine:
             quant = self._quant_decision_engine(vision, screen_text, signal_payload, indicators)
             signal_payload.update(quant)
             signal_payload["performance_mode"] = self.performance_mode
-            if self.performance_mode != "production":
+            if self.performance_mode != "ultra":
                 execution = self._trade_lifecycle_engine(vision, screen_text, signal_payload, indicators)
                 signal_payload.update(execution)
             if self._should_run_meta_intelligence(vision):
@@ -838,9 +834,9 @@ class ChartVisionEngine:
     def _compact_stream_frame(self, frame: Dict) -> Dict:
         signal_payload = frame.get("signal_payload") or frame.get("signal") or {}
         vision = frame.get("vision") or {}
-        list_limit = 3 if self.performance_mode == "production" else 4 if self.performance_mode == "safe" else 6
-        dict_limit = 18 if self.performance_mode == "production" else 24 if self.performance_mode == "safe" else 36
-        max_depth = 2 if self.performance_mode in {"production", "safe"} else 3
+        list_limit = 3 if self.performance_mode == "ultra" else 6
+        dict_limit = 18 if self.performance_mode == "ultra" else 36
+        max_depth = 2 if self.performance_mode == "ultra" else 3
         compact_signal = self._compact_for_stream(signal_payload, max_depth=max_depth, list_limit=list_limit, dict_limit=dict_limit)
         compact_vision = self._compact_for_stream({
             "chart_detected": vision.get("chart_detected"),
@@ -857,7 +853,7 @@ class ChartVisionEngine:
             "resistance_levels": vision.get("resistance_levels"),
             "source_debug": vision.get("source_debug"),
             "pipeline": vision.get("pipeline"),
-            "context": None if self.performance_mode in {"production", "safe"} else vision.get("context"),
+            "context": None if self.performance_mode == "ultra" else vision.get("context"),
         }, max_depth=max_depth, list_limit=list_limit, dict_limit=dict_limit)
         return {
             "type": frame.get("type"),
@@ -1056,7 +1052,7 @@ class ChartVisionEngine:
         return vision
 
     def _effective_skip_interval(self) -> int:
-        base = {"production": 6, "safe": 5, "balanced": 4, "full": 3}.get(self.performance_mode, 4)
+        base = {"ultra": 6, "balanced": 4, "intelligence": 3}.get(self.performance_mode, 4)
         if (self.processing_latency_ms or 0) > self.max_processing_latency_ms:
             return max(2, base - 2)
         return base
@@ -1081,7 +1077,7 @@ class ChartVisionEngine:
         return self.idle_mode_enabled and self._consecutive_inactive_frames >= self.idle_after_frames
 
     def _should_run_meta_intelligence(self, vision: Dict) -> bool:
-        if self.performance_mode in {"production", "safe"}:
+        if self.performance_mode == "ultra":
             return False
         pipeline = vision.get("pipeline") or {}
         if pipeline.get("frame_skipped") or self._in_idle_mode():
@@ -1089,7 +1085,7 @@ class ChartVisionEngine:
         return True
 
     def _should_run_deep_intelligence(self, vision: Dict) -> bool:
-        if self.performance_mode != "full":
+        if self.performance_mode != "intelligence":
             return False
         pipeline = vision.get("pipeline") or {}
         if pipeline.get("frame_skipped") or self._in_idle_mode():
@@ -6911,7 +6907,7 @@ class ChartVisionEngine:
 
     def _adapt_stream_interval(self, chart_detected: bool):
         if self._in_idle_mode():
-            idle_targets = {"production": 1.2, "safe": 0.95, "balanced": 0.75, "full": 0.55}
+            idle_targets = {"ultra": 1.2, "balanced": 0.75, "intelligence": 0.55}
             target = max(self.stream_interval_seconds, idle_targets.get(self.performance_mode, 0.75))
             self._adaptive_stream_interval = (self._adaptive_stream_interval * 0.55) + (target * 0.45)
             return

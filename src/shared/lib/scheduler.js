@@ -19,7 +19,8 @@ export function createFrameBatcher(flush, frameBudgetMs = 50, options = {}) {
   let queue = []
   let timer = null
   let frame = null
-  const maxQueue = Math.max(1, Number(options.maxQueue) || 24)
+  let maxQueue = Math.max(1, Number(options.maxQueue) || 24)
+  let budgetMs = Math.max(16, Number(frameBudgetMs) || 50)
   const onDrop = typeof options.onDrop === 'function' ? options.onDrop : null
   const onFlush = typeof options.onFlush === 'function' ? options.onFlush : null
 
@@ -48,7 +49,19 @@ export function createFrameBatcher(flush, frameBudgetMs = 50, options = {}) {
       queue.push(item)
       if (timer || frame) return
       frame = window.requestAnimationFrame(run)
-      timer = window.setTimeout(run, frameBudgetMs)
+      timer = window.setTimeout(run, budgetMs)
+    },
+    setOptions(nextOptions = {}) {
+      if (Number.isFinite(nextOptions.maxQueue)) {
+        maxQueue = Math.max(1, Number(nextOptions.maxQueue))
+        if (queue.length > maxQueue) {
+          const dropped = queue.splice(0, queue.length - maxQueue)
+          onDrop?.({ dropped: dropped.length, queueDepth: queue.length })
+        }
+      }
+      if (Number.isFinite(nextOptions.frameBudgetMs)) {
+        budgetMs = Math.max(16, Number(nextOptions.frameBudgetMs))
+      }
     },
     dispose() {
       clearScheduled()

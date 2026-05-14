@@ -1,6 +1,6 @@
 # NeuroTrade AI
 
-Real-time AI trading vision assistant with a React market dashboard, Vercel-ready web deployment, Electron floating overlay, and FastAPI chart-vision backend.
+Real-time AI trading vision assistant with a React market dashboard, Vercel-ready web deployment, Tauri native floating overlay, and FastAPI chart-vision backend.
 
 ## Final Product Direction
 
@@ -13,7 +13,7 @@ Primary priorities:
 - Accurate active-window chart detection and screen reading.
 - Reliable OpenCV, YOLO, OCR, and frame-pipeline behavior.
 - Smooth realtime WebSocket synchronization.
-- Lightweight, always-on-top Electron overlay performance.
+- Lightweight, always-on-top native overlay performance.
 - Conservative AI signal quality with fewer false positives.
 - Clear BUY/SELL/HOLD reasoning that avoids signal spam.
 - Clean modular architecture with production-safe governance.
@@ -24,7 +24,7 @@ Future work should focus on refinement, optimization, reliability, validation, a
 ## What Is Implemented
 
 - React institutional trading dashboard with signal, technical, sentiment, opportunity, risk, alerts, backtesting, and chart-vision workspaces.
-- Electron transparent always-on-top floating overlay at `/?overlay=1`.
+- Tauri transparent always-on-top floating overlay at `/?overlay=1`.
 - FastAPI backend with REST and WebSocket signal streaming.
 - Universal chart vision service for screen/screenshot analysis with OpenCV/YOLOv8 hooks.
 - Weighted signal engine using RSI, MACD, candle pattern, volume, trend direction, and sentiment adjustment.
@@ -63,7 +63,7 @@ Vercel settings:
 - Framework: `Vite`
 - Build command: `npm run build`
 - Output directory: `dist`
-- Install command: `ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci`
+- Install command: `npm ci`
 
 Optional Vercel environment variables:
 
@@ -80,7 +80,13 @@ or through Docker to provide live APIs and real-time WebSockets.
 The website includes a **Launch AI Overlay** button. After the Windows app is
 installed, that button opens `neurotrade://overlay`, focuses the existing HUD if
 the app is already running, and starts the local FastAPI + YOLO/OpenCV vision
-runtime from inside Electron.
+runtime from the Tauri Rust bridge.
+
+Desktop prerequisites:
+
+- Node.js and npm.
+- Rust toolchain with Cargo.
+- Tauri system dependencies for the target OS.
 
 Build the installer:
 
@@ -88,15 +94,40 @@ Build the installer:
 & 'C:\Program Files\nodejs\npm.cmd' run package:win
 ```
 
-Install the generated setup file from `release/`. After that, users launch the
-native always-on-top transparent HUD directly from the website button. No
-terminal, `npm run`, or extra browser tab is part of the user flow.
+Install the generated setup file from `src-tauri/target/release/bundle/`. After
+that, users launch the native always-on-top transparent HUD directly from the
+website button. No terminal, `npm run`, or extra browser tab is part of the user
+flow.
 
 For development only:
 
 ```powershell
 & 'C:\Program Files\nodejs\npm.cmd' run desktop:dev
 ```
+
+Desktop environment check:
+
+```powershell
+& 'C:\Program Files\nodejs\npm.cmd' run desktop:info
+```
+
+Production desktop build:
+
+```powershell
+& 'C:\Program Files\nodejs\npm.cmd' run desktop:prod
+```
+
+Debug desktop bundle:
+
+```powershell
+& 'C:\Program Files\nodejs\npm.cmd' run desktop:debug
+```
+
+Native runtime polish:
+
+- Dragging enters a temporary low-cost mode that disables expensive effects and throttles live UI updates while OS-native window movement is active.
+- Startup is staged through shell, overlay, backend, vision, and ready phases so the UI can paint before heavy AI work starts.
+- The runtime watchdog degrades visual and streaming cost if FPS, memory, websocket, or signal health collapses, then restores after the session stabilizes.
 
 ## Key Backend Endpoints
 

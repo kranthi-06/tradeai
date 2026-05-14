@@ -114,6 +114,14 @@ export class RealtimeClient {
     }
   }
 
+  updateOptions(options = {}) {
+    this.options = { ...this.options, ...options }
+    this.batcher?.setOptions?.({
+      frameBudgetMs: this.options.batchMs,
+      maxQueue: this.options.maxQueue,
+    })
+  }
+
   startHeartbeat() {
     this.stopHeartbeat()
     this.heartbeatTimer = window.setInterval(() => {

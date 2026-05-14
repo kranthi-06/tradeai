@@ -1,0 +1,24 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-runtime",
+  "description": "Native desktop runtime permissions for NeuroTrade AI windows.",
+  "windows": ["main", "overlay"],
+  "remote": {
+    "urls": ["http://127.0.0.1:3000/**", "http://localhost:3000/**"]
+  },
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "allow-window_minimize",
+    "allow-window_close",
+    "allow-window_open_overlay",
+    "allow-window_toggle_always_on_top",
+    "allow-window_set_click_through",
+    "allow-window_set_overlay_compact",
+    "allow-window_get_runtime_status",
+    "allow-window_start_drag",
+    "allow-performance_get_snapshot",
+    "allow-vision_start_live_reading",
+    "allow-vision_stop_live_reading"
+  ]
+}

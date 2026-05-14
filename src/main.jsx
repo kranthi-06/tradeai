@@ -1,5 +1,6 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
+import './desktop/runtimeBridge'
 import AppShell from './app/AppShell'
 import './index.css'
 import './components-new.css'

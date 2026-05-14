@@ -86,6 +86,21 @@ function compactTitle(value) {
   return String(value).replace(/\s+/g, ' ').trim()
 }
 
+function backendRuntimePayload(config) {
+  const profile = config.backendProfile || 'balanced'
+  const lowLatency = Boolean(config.lowLatencyMode)
+  return {
+    performance_mode: profile,
+    adaptive_frame_skip: true,
+    idle_mode_enabled: true,
+    stream_interval_seconds: Math.min(1.2, Math.max(0.2, (config.overlayRefreshMs || 300) / 1000)),
+    ocr_interval_frames: lowLatency ? 5 : profile === 'intelligence' ? 2 : 3,
+    yolo_interval_frames: lowLatency ? 6 : profile === 'intelligence' ? 3 : 4,
+    max_processing_latency_ms: lowLatency ? 240 : 320,
+    inference_timeout_seconds: lowLatency ? 5 : 8,
+  }
+}
+
 /* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ SemiCircular Gauge â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 const SemiGauge = memo(function SemiGauge({ value = 0, label, color = '#00f0ff', size = 80 }) {
   const clampedValue = Math.max(0, Math.min(100, value))
@@ -385,7 +400,7 @@ const ProfilerOverlay = memo(function ProfilerOverlay({ stats, mode }) {
   )
 })
 
-const ProductionReadout = memo(function ProductionReadout({
+const UltraReadout = memo(function UltraReadout({
   signal,
   detectedPair,
   hasSignal,
@@ -400,23 +415,23 @@ const ProductionReadout = memo(function ProductionReadout({
   const gaugeValue = Math.max(buyConf, sellPressure, holdStrength, confidence)
 
   return (
-    <div className="ov-production-card">
-      <div className="ov-production-main">
+    <div className="ov-ultra-card">
+      <div className="ov-ultra-main">
         <div>
-          <span className="ov-production-symbol">
+          <span className="ov-ultra-symbol">
             {detectedPair ? detectedPair.replace('.NS', '').replace('.BO', '') : 'NO CHART'}
           </span>
-          <span className="ov-production-risk" style={{ color: riskColor(signal.riskLevel) }}>
+          <span className="ov-ultra-risk" style={{ color: riskColor(signal.riskLevel) }}>
             {risk} RISK
           </span>
         </div>
-        <div className="ov-production-signal" style={{ color }}>
+        <div className="ov-ultra-signal" style={{ color }}>
           {hasSignal ? action : 'WAIT'}
         </div>
       </div>
-      <div className="ov-production-bottom">
+      <div className="ov-ultra-bottom">
         <SemiGauge value={gaugeValue} label="CONF" color={color} size={62} />
-        <div className="ov-production-confidence">
+        <div className="ov-ultra-confidence">
           <strong>{isNumber(signal.confidence) ? `${Math.round(signal.confidence)}%` : '-'}</strong>
           <span>{signal.frameSkipReason ? String(signal.frameSkipReason).replace(/_/g, ' ') : 'live'}</span>
         </div>
@@ -437,8 +452,11 @@ export default function OverlayApp() {
   const startPerfMonitoring = usePerformanceStore((state) => state.startMonitoring)
   const stopPerfMonitoring = usePerformanceStore((state) => state.stopMonitoring)
   const recordRender = usePerformanceStore((state) => state.recordRender)
+  const setNativeDragging = usePerformanceStore((state) => state.setDragging)
+  const setStartupPhase = usePerformanceStore((state) => state.setStartupPhase)
+  const recordRuntimeRecovery = usePerformanceStore((state) => state.recordRuntimeRecovery)
   const debug = perfConfig.showDiagnostics
-  const productionOverlay = perfConfig.productionOverlay
+  const ultraOverlay = perfConfig.ultraOverlay
   const [scanCount, setScanCount] = useState(0)
   const [clickThrough, setClickThrough] = useState(false)
   const scanInterval = useRef(null)
@@ -452,6 +470,7 @@ export default function OverlayApp() {
   const currentSignal = realSignal
   const color = signalColor(currentSignal.signal)
   const handleRenderProfile = useCallback((_id, _phase, actualDuration, baseDuration) => {
+    if (usePerformanceStore.getState().dragging) return
     recordRender({ actualDuration, baseDuration })
   }, [recordRender])
 
@@ -459,15 +478,42 @@ export default function OverlayApp() {
 
   useEffect(() => {
     document.body.classList.add('overlay-mode')
+    setStartupPhase('overlay')
     startPerfMonitoring()
     resetSignal?.()
+    const startupFallback = window.setTimeout(() => setStartupPhase('ready'), 2400)
     return () => {
       document.body.classList.remove('overlay-mode')
+      window.clearTimeout(startupFallback)
       window.clearTimeout(clickThroughTimer.current)
       window.neuroTrade?.setClickThrough?.(false)
       stopPerfMonitoring()
     }
-  }, [resetSignal, startPerfMonitoring, stopPerfMonitoring])
+  }, [resetSignal, setStartupPhase, startPerfMonitoring, stopPerfMonitoring])
+
+  useEffect(() => {
+    const onDrag = (payload) => setNativeDragging(Boolean(payload?.active))
+    const onPhase = (payload) => {
+      if (payload?.phase) setStartupPhase(payload.phase)
+    }
+    const onRecovery = (payload) => {
+      if (payload?.reason) recordRuntimeRecovery(payload.reason, payload.tier || 1)
+    }
+
+    const dragHandler = (event) => onDrag(event.detail)
+    const phaseHandler = (event) => onPhase(event.detail)
+    const recoveryHandler = (event) => onRecovery(event.detail)
+
+    window.addEventListener('neurotrade:native-drag-state', dragHandler)
+    window.addEventListener('neurotrade:startup-phase', phaseHandler)
+    window.addEventListener('neurotrade:runtime-recovery', recoveryHandler)
+
+    return () => {
+      window.removeEventListener('neurotrade:native-drag-state', dragHandler)
+      window.removeEventListener('neurotrade:startup-phase', phaseHandler)
+      window.removeEventListener('neurotrade:runtime-recovery', recoveryHandler)
+    }
+  }, [recordRuntimeRecovery, setNativeDragging, setStartupPhase])
 
   useEffect(() => {
     window.neuroTrade?.setOverlayCompact?.(compact)
@@ -475,15 +521,18 @@ export default function OverlayApp() {
 
   useEffect(() => {
     let disposed = false
+    setStartupPhase('backend')
     apiRequest('/api/v1/vision/status')
       .then((status) => {
         if (disposed) return
         setIsReading(Boolean(status.active))
         setMessage(status.active ? 'LIVE' : 'READY')
+        setStartupPhase('ready')
       })
       .catch(() => {
         if (!disposed) {
           setMessage('OFFLINE')
+          setStartupPhase('ready')
         }
       })
 
@@ -496,19 +545,15 @@ export default function OverlayApp() {
       disposed = true
       unsubscribe?.()
     }
-  }, [])
+  }, [setStartupPhase])
 
   useEffect(() => {
     if (!isReading) return
     apiRequest('/api/v1/vision/config', {
       method: 'POST',
-      body: JSON.stringify({
-        performance_mode: perfConfig.backendProfile,
-        adaptive_frame_skip: true,
-        idle_mode_enabled: true,
-      }),
+      body: JSON.stringify(backendRuntimePayload(perfConfig)),
     }).catch(() => {})
-  }, [isReading, perfConfig.backendProfile])
+  }, [isReading, perfConfig.backendProfile, perfConfig.lowLatencyMode, perfConfig.overlayRefreshMs])
 
   // Scan counter (throttled based on perf mode)
   useEffect(() => {
@@ -567,6 +612,7 @@ export default function OverlayApp() {
   async function startReading() {
     setBusy(true)
     setMessage('ARMING')
+    setStartupPhase('vision')
     resetSignal?.()
     try {
       if (window.neuroTrade?.startLiveReading) {
@@ -576,13 +622,8 @@ export default function OverlayApp() {
           method: 'POST',
           body: JSON.stringify({
             mode: 'active_window',
-            stream_interval_seconds: 0.2,
-            ocr_interval_frames: 3,
-            yolo_interval_frames: 4,
-            performance_mode: perfConfig.backendProfile,
-            adaptive_frame_skip: true,
-            idle_mode_enabled: true,
             strategy_mode: 'scalping',
+            ...backendRuntimePayload(perfConfig),
           }),
         })
       }
@@ -593,6 +634,7 @@ export default function OverlayApp() {
       setIsReading(false)
       setMessage('BACKEND OFFLINE')
     } finally {
+      setStartupPhase('ready')
       setBusy(false)
     }
   }
@@ -627,14 +669,30 @@ export default function OverlayApp() {
     }
   }
 
+  const runtimeState = perfStats.watchdogTier > 0
+    ? 'RECOVERY'
+    : perfStats.startupPhase && perfStats.startupPhase !== 'ready'
+      ? perfStats.startupPhase.toUpperCase()
+      : perfMode.toUpperCase()
+  const rootClassName = [
+    'ov-root',
+    perfConfig.lowLatencyMode ? 'perf-ultra' : '',
+    perfStats.dragging ? 'native-dragging' : '',
+    perfStats.watchdogTier > 0 ? 'runtime-recovery' : '',
+  ].filter(Boolean).join(' ')
+  const panelClassName = ['ov-panel', ultraOverlay ? 'ultra' : ''].filter(Boolean).join(' ')
+  const panelInitial = perfConfig.enableAnimations ? { opacity: 0, scale: 0.96, y: 8 } : false
+  const panelTransition = { duration: perfConfig.enableAnimations ? 0.22 : 0, ease: [0.16, 1, 0.3, 1] }
+  const bodyTransition = { duration: perfConfig.enableAnimations ? 0.22 : 0, ease: [0.2, 0, 0.2, 1] }
+
   return (
-    <div className={`ov-root ${perfConfig.performanceSafeMode ? 'perf-safe' : ''}`}>
+    <div className={rootClassName}>
       <Profiler id="OverlayApp" onRender={handleRenderProfile}>
       <motion.section
-        initial={perfConfig.enableAnimations ? { opacity: 0, scale: 0.94, y: 16 } : false}
+        initial={panelInitial}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: perfConfig.enableAnimations ? 0.5 : 0, ease: [0.16, 1, 0.3, 1] }}
-        className={`ov-panel ${productionOverlay ? 'production' : ''}`}
+        transition={panelTransition}
+        className={panelClassName}
       >
         <header className="ov-header overlay-drag">
           <div className="ov-header-left">
@@ -649,7 +707,7 @@ export default function OverlayApp() {
               <div className="ov-status-row">
                 <span className={`ov-status-dot ${isReading ? 'active' : 'idle'}`} />
                 <span className="ov-status-text">
-                  {isReading ? 'AI VISION ACTIVE' : message} / {streamStatus.toUpperCase()} / {perfMode.toUpperCase()}
+                  {isReading ? 'AI VISION ACTIVE' : message} / {streamStatus.toUpperCase()} / {runtimeState}
                 </span>
               </div>
             </div>
@@ -657,22 +715,22 @@ export default function OverlayApp() {
           <div className="ov-header-right overlay-no-drag">
             <button
               className={`ov-ctrl-btn ${debug ? 'active' : ''}`}
-              title="Full diagnostics"
-              onClick={() => setPerfMode(debug ? 'balanced' : 'full')}
+              title="Full Intelligence"
+              onClick={() => setPerfMode(debug ? 'balanced' : 'intelligence')}
             >
               <Activity size={12} />
             </button>
             <button
-              className={`ov-ctrl-btn ${perfMode === 'safe' ? 'active' : ''}`}
-              title="Performance Safe Mode"
-              onClick={() => setPerfMode(perfMode === 'safe' ? 'balanced' : 'safe')}
+              className={`ov-ctrl-btn ${perfMode === 'balanced' ? 'active' : ''}`}
+              title="Balanced"
+              onClick={() => setPerfMode('balanced')}
             >
               <Shield size={12} />
             </button>
             <button
-              className={`ov-ctrl-btn ${perfMode === 'production' ? 'active' : ''}`}
-              title="Production overlay"
-              onClick={() => setPerfMode(perfMode === 'production' ? 'balanced' : 'production')}
+              className={`ov-ctrl-btn ${perfMode === 'ultra' ? 'active' : ''}`}
+              title="Ultra Performance"
+              onClick={() => setPerfMode(perfMode === 'ultra' ? 'balanced' : 'ultra')}
             >
               <Gauge size={12} />
             </button>
@@ -736,12 +794,12 @@ export default function OverlayApp() {
 
         {perfConfig.showProfiler && <ProfilerOverlay stats={perfStats} mode={perfMode} />}
 
-        {debug && !productionOverlay && (
+        {debug && !ultraOverlay && (
           <SourceDebug signal={currentSignal} streamStatus={streamStatus} renderFps={renderFps} showFullDebug={debug} />
         )}
 
-        {productionOverlay && (
-          <ProductionReadout
+        {ultraOverlay && (
+          <UltraReadout
             signal={currentSignal}
             detectedPair={detectedPair}
             hasSignal={hasSignal}
@@ -753,13 +811,13 @@ export default function OverlayApp() {
         )}
 
         <AnimatePresence mode="wait">
-          {!productionOverlay && !compact && (
+          {!ultraOverlay && !compact && (
             <motion.div
               key="body"
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: 'auto', opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.35, ease: [0.4, 0, 0.2, 1] }}
+              transition={bodyTransition}
               className="ov-body"
             >
               <div className="ov-pair-section">
@@ -782,8 +840,9 @@ export default function OverlayApp() {
                     borderColor: `${color}55`,
                     boxShadow: `0 0 32px ${color}18, inset 0 1px 0 ${color}22`,
                   }}
-                  initial={{ opacity: 0, y: 6 }}
+                  initial={perfConfig.enableAnimations ? { opacity: 0, y: 6 } : false}
                   animate={{ opacity: 1, y: 0 }}
+                  transition={bodyTransition}
                 >
                   <div className="ov-signal-left">
                     <div className="ov-signal-icon" style={{ color }}>

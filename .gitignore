@@ -9,10 +9,8 @@ dist/
 build/
 .vite/
 .vercel/
-.electron-builder-cache/
-.asar-inspect/
 release/
-release-fixed/
+src-tauri/target/
 
 # Runtime logs
 *.log

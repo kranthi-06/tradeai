@@ -3,19 +3,19 @@ import { create } from 'zustand'
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
 export const PERF_MODES = {
-  production: {
-    id: 'production',
-    label: 'Production Overlay',
-    description: 'Minimal readout, lowest renderer cost',
-    backendProfile: 'production',
-    wsBatchMs: 500,
-    wsMinIntervalMs: 250,
-    wsMaxQueue: 8,
+  ultra: {
+    id: 'ultra',
+    label: 'Ultra Performance',
+    description: 'Minimal readout, lowest native overlay cost',
+    backendProfile: 'ultra',
+    wsBatchMs: 650,
+    wsMinIntervalMs: 300,
+    wsMaxQueue: 6,
     showProfiler: true,
     showDiagnostics: false,
     showAdvancedMetrics: false,
-    productionOverlay: true,
-    performanceSafeMode: true,
+    ultraOverlay: true,
+    lowLatencyMode: true,
     enableGlowEffects: false,
     enableParticles: false,
     enableBackgroundEffects: false,
@@ -23,29 +23,7 @@ export const PERF_MODES = {
     scanCounterIntervalMs: 0,
     signalHistoryLimit: 5,
     fpsTarget: 60,
-    overlayRefreshMs: 1000,
-  },
-  safe: {
-    id: 'safe',
-    label: 'Performance Safe',
-    description: 'Diagnostics, simulations, and expensive effects disabled',
-    backendProfile: 'safe',
-    wsBatchMs: 350,
-    wsMinIntervalMs: 180,
-    wsMaxQueue: 10,
-    showProfiler: true,
-    showDiagnostics: false,
-    showAdvancedMetrics: false,
-    productionOverlay: false,
-    performanceSafeMode: true,
-    enableGlowEffects: false,
-    enableParticles: false,
-    enableBackgroundEffects: false,
-    enableAnimations: false,
-    scanCounterIntervalMs: 0,
-    signalHistoryLimit: 8,
-    fpsTarget: 55,
-    overlayRefreshMs: 700,
+    overlayRefreshMs: 1200,
   },
   balanced: {
     id: 'balanced',
@@ -58,8 +36,8 @@ export const PERF_MODES = {
     showProfiler: true,
     showDiagnostics: false,
     showAdvancedMetrics: true,
-    productionOverlay: false,
-    performanceSafeMode: false,
+    ultraOverlay: false,
+    lowLatencyMode: false,
     enableGlowEffects: false,
     enableParticles: false,
     enableBackgroundEffects: true,
@@ -69,19 +47,19 @@ export const PERF_MODES = {
     fpsTarget: 45,
     overlayRefreshMs: 300,
   },
-  full: {
-    id: 'full',
-    label: 'Full Diagnostics',
-    description: 'Profiler plus deep diagnostic sections',
-    backendProfile: 'full',
+  intelligence: {
+    id: 'intelligence',
+    label: 'Full Intelligence',
+    description: 'Full realtime context and diagnostic intelligence',
+    backendProfile: 'intelligence',
     wsBatchMs: 120,
     wsMinIntervalMs: 66,
     wsMaxQueue: 28,
     showProfiler: true,
     showDiagnostics: true,
     showAdvancedMetrics: true,
-    productionOverlay: false,
-    performanceSafeMode: false,
+    ultraOverlay: false,
+    lowLatencyMode: false,
     enableGlowEffects: true,
     enableParticles: false,
     enableBackgroundEffects: true,
@@ -92,6 +70,124 @@ export const PERF_MODES = {
     overlayRefreshMs: 120,
   },
 }
+
+const MODE_ALIASES = {
+  production: 'ultra',
+  safe: 'ultra',
+  ultra_performance: 'ultra',
+  full: 'intelligence',
+  full_intelligence: 'intelligence',
+}
+
+function normalizeModeId(modeId) {
+  return MODE_ALIASES[modeId] || modeId
+}
+
+const STARTUP_CONFIG = {
+  wsBatchMs: 520,
+  wsMinIntervalMs: 220,
+  wsMaxQueue: 8,
+  showProfiler: false,
+  showDiagnostics: false,
+  showAdvancedMetrics: false,
+  enableGlowEffects: false,
+  enableBackgroundEffects: false,
+  enableAnimations: false,
+  scanCounterIntervalMs: 0,
+  overlayRefreshMs: 900,
+  lowLatencyMode: true,
+}
+
+const DRAG_CONFIG = {
+  wsBatchMs: 900,
+  wsMinIntervalMs: 420,
+  wsMaxQueue: 4,
+  showProfiler: false,
+  showDiagnostics: false,
+  showAdvancedMetrics: false,
+  enableGlowEffects: false,
+  enableBackgroundEffects: false,
+  enableAnimations: false,
+  scanCounterIntervalMs: 0,
+  overlayRefreshMs: 1600,
+  lowLatencyMode: true,
+}
+
+const RECOVERY_CONFIG = {
+  soft: {
+    wsBatchMs: 420,
+    wsMinIntervalMs: 180,
+    wsMaxQueue: 10,
+    showDiagnostics: false,
+    enableGlowEffects: false,
+    enableBackgroundEffects: false,
+    enableAnimations: false,
+    scanCounterIntervalMs: 0,
+    overlayRefreshMs: 900,
+    lowLatencyMode: true,
+  },
+  hard: {
+    wsBatchMs: 800,
+    wsMinIntervalMs: 360,
+    wsMaxQueue: 5,
+    showProfiler: false,
+    showDiagnostics: false,
+    showAdvancedMetrics: false,
+    enableGlowEffects: false,
+    enableParticles: false,
+    enableBackgroundEffects: false,
+    enableAnimations: false,
+    scanCounterIntervalMs: 0,
+    overlayRefreshMs: 1400,
+    lowLatencyMode: true,
+  },
+}
+
+function buildRuntimeConfig(modeId, runtime = {}) {
+  const normalizedMode = normalizeModeId(modeId)
+  const preset = PERF_MODES[normalizedMode] || PERF_MODES.balanced
+  let config = { ...preset }
+
+  if (runtime.startupPhase && runtime.startupPhase !== 'ready') {
+    config = { ...config, ...STARTUP_CONFIG }
+  }
+
+  if (runtime.watchdogTier >= 2) {
+    config = { ...config, ...RECOVERY_CONFIG.hard }
+  } else if (runtime.watchdogTier === 1) {
+    config = { ...config, ...RECOVERY_CONFIG.soft }
+  }
+
+  if (runtime.dragging) {
+    config = { ...config, ...DRAG_CONFIG }
+  }
+
+  return config
+}
+
+function runtimeConfigPatch(state, patch = {}, modeId = state.mode) {
+  const mode = normalizeModeId(modeId)
+  const runtime = { ...state, ...patch, mode }
+  const config = buildRuntimeConfig(mode, runtime)
+  return {
+    ...patch,
+    mode,
+    config,
+    pipelineMode: config.backendProfile,
+  }
+}
+
+function setDatasetFlag(key, value) {
+  if (typeof document === 'undefined') return
+  if (value === null || value === undefined || value === false) {
+    delete document.documentElement.dataset[key]
+    return
+  }
+  document.documentElement.dataset[key] = String(value)
+}
+
+const INITIAL_RUNTIME = { dragging: false, startupPhase: 'cold', watchdogTier: 0 }
+const INITIAL_CONFIG = buildRuntimeConfig('balanced', INITIAL_RUNTIME)
 
 let fpsFrameCount = 0
 let fpsLastTime = now()
@@ -156,9 +252,15 @@ function rendererHeapMB() {
 
 export const usePerformanceStore = create((set, get) => ({
   mode: 'balanced',
-  config: { ...PERF_MODES.balanced },
+  config: INITIAL_CONFIG,
   adaptiveEnabled: true,
   monitoring: false,
+  dragging: false,
+  startupPhase: 'cold',
+  watchdogTier: 0,
+  recoveryReason: null,
+  preRecoveryMode: null,
+  lastRecoveryAt: null,
 
   fps: null,
   renderTimeMs: null,
@@ -185,12 +287,15 @@ export const usePerformanceStore = create((set, get) => ({
   idleMode: false,
   pipelineMode: 'balanced',
   lastProfilerUpdateAt: null,
+  lastWsStatsAt: null,
+  lastSignalAt: null,
 
   setMode: (modeId) => {
-    const preset = PERF_MODES[modeId]
+    const normalizedMode = normalizeModeId(modeId)
+    const preset = PERF_MODES[normalizedMode]
     if (!preset) return
-    set({ mode: modeId, config: { ...preset }, pipelineMode: preset.backendProfile })
-    applyModeDataset(modeId)
+    set((state) => runtimeConfigPatch(state, {}, normalizedMode))
+    applyModeDataset(normalizedMode)
   },
 
   setProfilerVisible: (visible) => {
@@ -198,6 +303,57 @@ export const usePerformanceStore = create((set, get) => ({
   },
 
   setAdaptive: (enabled) => set({ adaptiveEnabled: Boolean(enabled) }),
+
+  setDragging: (dragging) => {
+    const active = Boolean(dragging)
+    setDatasetFlag('nativeDragging', active ? 'true' : false)
+    set((state) => runtimeConfigPatch(state, { dragging: active }))
+  },
+
+  setStartupPhase: (startupPhase) => {
+    setDatasetFlag('startupPhase', startupPhase || false)
+    set((state) => runtimeConfigPatch(state, { startupPhase: startupPhase || 'ready' }))
+  },
+
+  recordRuntimeRecovery: (reason, tier = 1) => {
+    const normalizedTier = Math.max(1, Math.min(2, Number(tier) || 1))
+    const nowMs = Date.now()
+    let appliedMode = null
+    setDatasetFlag('watchdogTier', normalizedTier)
+    set((state) => {
+      const nextMode = normalizedTier >= 2
+        ? 'ultra'
+        : state.mode === 'intelligence'
+          ? 'balanced'
+          : state.mode
+      appliedMode = nextMode
+      return runtimeConfigPatch(
+        state,
+        {
+          watchdogTier: Math.max(state.watchdogTier || 0, normalizedTier),
+          recoveryReason: reason,
+          preRecoveryMode: state.preRecoveryMode || state.mode,
+          lastRecoveryAt: nowMs,
+        },
+        nextMode
+      )
+    })
+    if (appliedMode) applyModeDataset(appliedMode)
+  },
+
+  clearRuntimeRecovery: () => {
+    setDatasetFlag('watchdogTier', false)
+    let restoredMode = null
+    set((state) => {
+      restoredMode = state.preRecoveryMode || state.mode
+      return runtimeConfigPatch(
+        state,
+        { watchdogTier: 0, recoveryReason: null, preRecoveryMode: null },
+        restoredMode
+      )
+    })
+    if (restoredMode) applyModeDataset(restoredMode)
+  },
 
   updateFps: ({ fps, droppedFramesDelta = 0 }) => {
     const state = get()
@@ -207,26 +363,30 @@ export const usePerformanceStore = create((set, get) => ({
       lastProfilerUpdateAt: Date.now(),
     }))
 
-    if (!state.adaptiveEnabled) return
-    if (fps < 22 && state.mode !== 'production') {
-      get().setMode('safe')
-    } else if (fps < 30 && state.mode === 'full') {
+    if (!state.adaptiveEnabled || state.dragging) return
+    if (fps > 0 && fps < 18) {
+      get().recordRuntimeRecovery('fps-collapse', 2)
+      return
+    }
+    if (fps < 22 && state.mode !== 'ultra') {
+      get().setMode('ultra')
+    } else if (fps < 30 && state.mode === 'intelligence') {
       get().setMode('balanced')
     }
   },
 
   updateMemory: async () => {
     const heap = rendererHeapMB()
-    let electronSnapshot = null
+    let nativeSnapshot = null
     try {
-      electronSnapshot = await window.neuroTrade?.getPerformanceSnapshot?.()
+      nativeSnapshot = await window.neuroTrade?.getPerformanceSnapshot?.()
     } catch {
-      electronSnapshot = null
+      nativeSnapshot = null
     }
     set({
-      memoryMB: heap ?? electronSnapshot?.rendererMemoryMB ?? null,
-      rendererMemoryMB: electronSnapshot?.rendererMemoryMB ?? heap ?? null,
-      mainMemoryMB: electronSnapshot?.mainMemoryMB ?? null,
+      memoryMB: heap ?? nativeSnapshot?.rendererMemoryMB ?? null,
+      rendererMemoryMB: nativeSnapshot?.rendererMemoryMB ?? heap ?? null,
+      mainMemoryMB: nativeSnapshot?.mainMemoryMB ?? null,
     })
   },
 
@@ -257,18 +417,48 @@ export const usePerformanceStore = create((set, get) => ({
       adaptiveIntervalMs: signal.adaptiveIntervalMs ?? null,
       idleMode: Boolean(signal.idleMode),
       pipelineMode: signal.performanceMode || get().pipelineMode,
+      lastSignalAt: Date.now(),
       lastProfilerUpdateAt: Date.now(),
     })
   },
 
   recordWsStats: (stats = {}) => {
+    const nowMs = Date.now()
     set((state) => ({
       wsQueueDepth: Number.isFinite(stats.queueDepth) ? stats.queueDepth : state.wsQueueDepth,
       wsDroppedMessages: Number.isFinite(stats.dropped) ? stats.dropped : state.wsDroppedMessages,
       wsMessagesReceived: Number.isFinite(stats.received) ? stats.received : state.wsMessagesReceived,
       websocketLatencyMs: Number.isFinite(stats.latencyMs) ? stats.latencyMs : state.websocketLatencyMs,
+      lastWsStatsAt: nowMs,
       lastProfilerUpdateAt: Date.now(),
     }))
+  },
+
+  runWatchdog: () => {
+    const state = get()
+    if (state.dragging) return
+
+    const nowMs = Date.now()
+    const memory = state.rendererMemoryMB ?? state.memoryMB
+    if (state.fps > 0 && state.fps < 18) {
+      get().recordRuntimeRecovery('fps-collapse', 2)
+      return
+    }
+    if (Number.isFinite(memory) && memory > 850) {
+      get().recordRuntimeRecovery('memory-spike', memory > 1150 ? 2 : 1)
+      return
+    }
+    if (state.wsMessagesReceived > 0 && state.lastWsStatsAt && nowMs - state.lastWsStatsAt > 45000) {
+      get().recordRuntimeRecovery('websocket-stall', 1)
+      return
+    }
+    if (state.lastSignalAt && nowMs - state.lastSignalAt > 65000 && state.wsMessagesReceived > 0) {
+      get().recordRuntimeRecovery('signal-stall', 1)
+      return
+    }
+    if (state.watchdogTier > 0 && state.lastRecoveryAt && nowMs - state.lastRecoveryAt > 30000) {
+      get().clearRuntimeRecovery()
+    }
   },
 
   startMonitoring: () => {
@@ -278,14 +468,16 @@ export const usePerformanceStore = create((set, get) => ({
     startFpsMonitor((metrics) => get().updateFps(metrics))
     get().updateMemory()
     const memInterval = window.setInterval(() => get().updateMemory(), 5000)
-    set({ _memInterval: memInterval })
+    const watchdogInterval = window.setInterval(() => get().runWatchdog(), 5000)
+    set({ _memInterval: memInterval, _watchdogInterval: watchdogInterval })
   },
 
   stopMonitoring: () => {
     stopFpsMonitor()
     const state = get()
     if (state._memInterval) window.clearInterval(state._memInterval)
-    set({ monitoring: false, _memInterval: null })
+    if (state._watchdogInterval) window.clearInterval(state._watchdogInterval)
+    set({ monitoring: false, _memInterval: null, _watchdogInterval: null })
   },
 }))
 
@@ -312,6 +504,10 @@ export const usePerfStats = () => usePerformanceStore((s) => ({
   adaptiveIntervalMs: s.adaptiveIntervalMs,
   idleMode: s.idleMode,
   pipelineMode: s.pipelineMode,
+  dragging: s.dragging,
+  startupPhase: s.startupPhase,
+  watchdogTier: s.watchdogTier,
+  recoveryReason: s.recoveryReason,
 }))
 export const usePerfFps = () => usePerformanceStore((s) => s.fps)
 export const usePerfMemory = () => usePerformanceStore((s) => s.memoryMB)
