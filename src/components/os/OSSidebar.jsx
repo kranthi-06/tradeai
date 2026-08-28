@@ -5,41 +5,40 @@ import {
   Globe, LayoutDashboard, LineChart, PieChart,
   Settings, Target, Zap, ChevronLeft, ChevronRight,
   Cpu, Radio, Wallet, Search, Command, DollarSign,
-  Gauge, Layers, Shield, Sparkles
+  Gauge, Layers, Shield, Sparkles, FlaskConical,
+  Beaker, Database, Network, Home, TrendingUp, ScanEye, Brain, Newspaper
 } from 'lucide-react'
 import { useOSStore, useUIStore } from '../../store'
 
 const navSections = [
   {
+    title: 'OVERVIEW',
+    items: [
+      { id: 'dashboard', label: 'Research Lab', icon: FlaskConical, shortcut: '⌘1', type: null },
+    ],
+  },
+  {
     title: 'INTELLIGENCE',
     items: [
-      { id: 'dashboard', label: 'Neuro Workspace', icon: LayoutDashboard, shortcut: '⌘1', type: null },
-      { id: 'scanner', label: 'AI Scanner', icon: Target, shortcut: '⌘2', type: 'scanner' },
-      { id: 'signals', label: 'Signal Intelligence', icon: Zap, shortcut: '⌘3', type: 'signals' },
-      { id: 'patterns', label: 'Pattern Detection', icon: LineChart, shortcut: '⌘4', type: 'patterns' },
+      { id: 'models', label: 'Model Insights', icon: Cpu, shortcut: '⌘2', type: 'models' },
+      { id: 'market', label: 'Market Intelligence', icon: TrendingUp, shortcut: '⌘3', type: 'market' },
+      { id: 'news', label: 'Sentiment Analysis', icon: Newspaper, shortcut: '⌘4', type: 'news' },
+      { id: 'vision', label: 'Vision Analysis', icon: ScanEye, shortcut: '⌘5', type: 'vision' },
+      { id: 'reasoning', label: 'AI Reasoning', icon: Brain, shortcut: '⌘6', type: 'reasoning' },
     ],
   },
   {
-    title: 'MARKET',
+    title: 'RESEARCH',
     items: [
-      { id: 'pulse', label: 'Market Pulse', icon: Activity, shortcut: '⌘5', type: 'sentiment' },
-      { id: 'sentiment', label: 'Sentiment Engine', icon: Gauge, shortcut: '⌘6', type: 'sentiment' },
-      { id: 'news', label: 'News Intelligence', icon: BookOpen, shortcut: '⌘7', type: 'news' },
-    ],
-  },
-  {
-    title: 'EXECUTION',
-    items: [
-      { id: 'terminal', label: 'Trade Terminal', icon: DollarSign, shortcut: '⌘8', type: 'terminal' },
-      { id: 'watchlist', label: 'Watchlists', icon: Crosshair, shortcut: '⌘9', type: 'watchlist' },
-      { id: 'portfolio', label: 'Portfolio', icon: PieChart, shortcut: '⌘0', type: null },
+      { id: 'experiments', label: 'Experiments', icon: Beaker, shortcut: '⌘7', type: 'experiments' },
+      { id: 'datasets', label: 'Datasets', icon: Database, shortcut: '⌘8', type: 'datasets' },
+      { id: 'findings', label: 'Findings', icon: BookOpen, shortcut: '⌘9', type: 'findings' },
     ],
   },
   {
     title: 'SYSTEM',
     items: [
-      { id: 'copilot', label: 'AI Assistant', icon: Bot, shortcut: '⌘A', type: 'copilot' },
-      { id: 'workspaces', label: 'Workspaces', icon: Layers, shortcut: '⌘W', type: null },
+      { id: 'status', label: 'System Status', icon: Activity, shortcut: '⌘0', type: 'status' },
     ],
   },
 ]
