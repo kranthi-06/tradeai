@@ -12,6 +12,7 @@ export default function SentimentPanel() {
     aiSummary,
     newsLoading,
     fetchNews,
+    newsError,
   } = useSentimentStore()
   const { backendConnected } = useUIStore()
 
@@ -31,7 +32,16 @@ export default function SentimentPanel() {
         action={<LiveBadge connected={backendConnected} loading={newsLoading} />}
       />
 
-      {!hasSentiment ? (
+      {newsError ? (
+        <div className="nt-empty-state" style={{ padding: 'var(--space-4)', textAlign: 'center' }}>
+          <Activity size={24} className="nt-empty-state-icon" style={{ color: 'var(--negative)' }} />
+          <span className="nt-empty-state-title" style={{ color: 'var(--negative)' }}>SENTIMENT SERVICE</span>
+          <span className="nt-empty-state-text">{newsError}</span>
+          <button className="nt-btn nt-btn-secondary nt-btn-sm" onClick={fetchNews} style={{ marginTop: 'var(--space-3)' }}>
+            Retry
+          </button>
+        </div>
+      ) : !hasSentiment ? (
         <EmptyState
           icon={Activity}
           loading={backendConnected}

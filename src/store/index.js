@@ -508,16 +508,16 @@ export const useSignalStore = create((set, get) => ({
 
 export const useSentimentStore = create((set) => ({
   overallSentiment: null, sentimentScore: null, fearGreedIndex: null, news: [], aiSummary: null,
-  trendingStocks: [], opportunitySummary: null, newsLoading: false, opportunitiesLoading: false, isLoading: false,
+  trendingStocks: [], opportunitySummary: null, newsLoading: false, opportunitiesLoading: false, isLoading: false, newsError: null,
   setOverallSentiment: (overallSentiment) => set({ overallSentiment }),
   setNews: (news) => set({ news }),
   setTrendingStocks: (trendingStocks) => set({ trendingStocks }),
   fetchNews: async () => {
-    set({ newsLoading: true, isLoading: true })
+    set({ newsLoading: true, isLoading: true, newsError: null })
     const data = await fetchMarketNews()
-    if (!data) { set({ newsLoading: false, isLoading: false }); return }
+    if (!data) { set({ newsLoading: false, isLoading: false, newsError: 'Connection unavailable. Backend OFFLINE' }); return }
     const articles = (data.articles || []).map((article, index) => ({ id: article.url || `${article.title}-${index}`, title: article.title || '', description: article.description || '', source: article.source || 'Unknown', sentiment: article.sentiment || null, sentimentScore: numberOrNull(article.sentiment_score), time: article.time_ago || article.published_at || '', publishedAt: article.published_at || '', impact: article.impact || null, url: article.url || '' }))
-    set({ news: articles.filter((a) => a.title), overallSentiment: data.sentiment?.overall ?? null, sentimentScore: numberOrNull(data.sentiment?.score), fearGreedIndex: numberOrNull(data.sentiment?.fear_greed), aiSummary: data.ai_summary || null, newsLoading: false, isLoading: false })
+    set({ news: articles.filter((a) => a.title), overallSentiment: data.sentiment?.overall ?? null, sentimentScore: numberOrNull(data.sentiment?.score), fearGreedIndex: numberOrNull(data.sentiment?.fear_greed), aiSummary: data.ai_summary || null, newsLoading: false, isLoading: false, newsError: null })
   },
   fetchOpportunities: async () => {
     set({ opportunitiesLoading: true, isLoading: true })
@@ -577,6 +577,7 @@ const defaultWindows = [
     height: 520,
     z: 11,
     minimized: false,
+    maximized: false,
   },
   {
     id: 'watchlist-matrix',
@@ -599,6 +600,7 @@ const defaultWindows = [
     height: 330,
     z: 8,
     minimized: false,
+    maximized: false,
   },
 ]
 
@@ -684,6 +686,42 @@ export const useOSStore = create(
           }
         }),
 
+      saveWorkspace: (id, name) =>
+        set((state) => {
+          const currentLayout = getBaseWorkspaceSnapshot(state)
+          return {
+            workspacePresets: {
+              ...state.workspacePresets,
+              [id]: { id, name, layout: currentLayout }
+            }
+          }
+        }),
+
+      loadWorkspace: (id) =>
+        set((state) => {
+          const preset = state.workspacePresets[id]
+          if (!preset) return state
+          return {
+            ...preset.layout,
+            activeWorkspaceId: id,
+            nextZ: preset.layout.nextZ || state.nextZ,
+          }
+        }),
+
+      deleteWorkspace: (id) =>
+        set((state) => {
+          if (id === 'scalping') return state // Prevent deleting default
+          const nextPresets = { ...state.workspacePresets }
+          delete nextPresets[id]
+          return { workspacePresets: nextPresets }
+        }),
+
+      resetWorkspace: () =>
+        set((state) => {
+          const preset = state.workspacePresets[state.activeWorkspaceId] || defaultWorkspacePresets.scalping
+          return { ...preset.layout, nextZ: preset.layout.nextZ || state.nextZ }
+        }),
+
       focusPanel: (id) =>
         set((state) => {
           const nextZ = state.nextZ + 1
@@ -738,6 +776,7 @@ export const useOSStore = create(
             height: payload.height ?? (type === 'chart' ? 520 : 460),
             z: nextZ,
             minimized: false,
+            maximized: false,
             meta: payload.meta || null,
           })
 
@@ -765,10 +804,34 @@ export const useOSStore = create(
       minimizeWindow: (id) =>
         set((state) => ({
           windows: state.windows.map((item) =>
-            item.id === id ? { ...item, minimized: true } : item
+            item.id === id ? { ...item, minimized: true, maximized: false } : item
           ),
           activeWindowId: state.activeWindowId === id ? null : state.activeWindowId,
         })),
+
+      maximizeWindow: (id) =>
+        set((state) => {
+          const nextZ = state.nextZ + 1;
+          return {
+            nextZ,
+            activeWindowId: id,
+            windows: state.windows.map((item) =>
+              item.id === id ? { ...item, minimized: false, maximized: true, z: nextZ } : item
+            ),
+          }
+        }),
+
+      restoreWindow: (id) =>
+        set((state) => {
+          const nextZ = state.nextZ + 1;
+          return {
+            nextZ,
+            activeWindowId: id,
+            windows: state.windows.map((item) =>
+              item.id === id ? { ...item, minimized: false, maximized: false, z: nextZ } : item
+            ),
+          }
+        }),
 
       closeWindow: (id) =>
         set((state) => ({

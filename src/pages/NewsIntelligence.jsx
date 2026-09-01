@@ -16,6 +16,7 @@ export default function NewsIntelligence() {
   const fearGreedIndex = useSentimentStore((s) => s.fearGreedIndex)
   const newsLoading = useSentimentStore((s) => s.newsLoading)
   const fetchNews = useSentimentStore((s) => s.fetchNews)
+  const newsError = useSentimentStore((s) => s.newsError)
 
   const [searchQuery, setSearchQuery] = useState('')
   const [sentimentFilter, setSentimentFilter] = useState('all')
@@ -135,6 +136,15 @@ export default function NewsIntelligence() {
                   <div className="nt-skeleton nt-skeleton-cell" style={{ flex: 1 }} />
                 </div>
               ))}
+            </div>
+          ) : newsError ? (
+            <div className="nt-empty-state">
+              <Newspaper size={28} className="nt-empty-state-icon" style={{ color: 'var(--negative)' }} />
+              <span className="nt-empty-state-title" style={{ color: 'var(--negative)' }}>SENTIMENT SERVICE ERROR</span>
+              <span className="nt-empty-state-text">{newsError}</span>
+              <button className="nt-btn nt-btn-secondary" onClick={fetchNews} style={{ marginTop: 'var(--space-3)' }}>
+                Retry
+              </button>
             </div>
           ) : filteredNews.length === 0 ? (
             <div className="nt-empty-state">
