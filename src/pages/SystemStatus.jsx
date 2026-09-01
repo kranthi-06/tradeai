@@ -119,7 +119,7 @@ export default function SystemStatus() {
           <div className="nt-panel-header">
             <div className="nt-panel-title"><Terminal size={16} /> Live Event Stream</div>
           </div>
-          <div style={{ flex: 1, background: '#000', borderRadius: 'var(--radius-sm)', padding: 'var(--space-3)', overflowY: 'auto', maxHeight: '400px' }}>
+          <div style={{ flex: 1, background: 'var(--bg-elevated)', borderRadius: 'var(--radius-sm)', padding: 'var(--space-3)', overflowY: 'auto', maxHeight: '400px' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontFamily: 'var(--font-mono)', fontSize: '11px' }}>
               {logs.map((log, i) => (
                 <div key={i} style={{ display: 'flex', gap: 'var(--space-3)', opacity: 1 - (i * 0.05) }}>

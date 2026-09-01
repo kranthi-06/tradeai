@@ -83,10 +83,10 @@
 }
 
 /* ============================================================
-   DARK RESEARCH MODE (Strict)
-   Deep charcoal, glass surfaces, sophisticated data viz
+   Colors & Theming
    ============================================================ */
-:root {
+
+:root[data-theme='research-dark'] {
   color-scheme: dark;
 
   /* --- Backgrounds (Deeper Blacks) --- */

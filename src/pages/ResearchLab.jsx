@@ -2,6 +2,7 @@ import React, { Suspense } from 'react'
 import { useOSStore } from '../store'
 import ToolShelf from '../components/ToolShelf'
 import WorkspaceWindow from '../components/WorkspaceWindow'
+import WorkspaceDock from '../components/WorkspaceDock'
 
 // Tool Components
 import MarketExplorer from './MarketExplorer'
@@ -86,6 +87,8 @@ export default function ResearchLab() {
             </Suspense>
           </WorkspaceWindow>
         ))}
+
+        <WorkspaceDock />
       </div>
     </div>
   )

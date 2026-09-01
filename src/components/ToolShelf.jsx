@@ -2,7 +2,8 @@ import React from 'react';
 import { useOSStore } from '../store';
 import {
   TrendingUp, Activity, Brain, BarChart3, Newspaper,
-  Eye, FlaskConical, Database, Beaker, FileText
+  Eye, FlaskConical, Database, Beaker, FileText,
+  Save, LayoutDashboard, RotateCcw
 } from 'lucide-react';
 
 const TOOLS = [
@@ -18,7 +19,16 @@ const TOOLS = [
 ];
 
 export default function ToolShelf() {
-  const { spawnWindow } = useOSStore();
+  const { 
+    spawnWindow, 
+    workspacePresets, 
+    activeWorkspaceId,
+    saveWorkspace,
+    loadWorkspace,
+    resetWorkspace 
+  } = useOSStore();
+  
+  const [showWorkspaceMenu, setShowWorkspaceMenu] = React.useState(false);
 
   const handleLaunch = (tool) => {
     spawnWindow(tool.type, {
@@ -59,6 +69,79 @@ export default function ToolShelf() {
           {tool.label}
         </button>
       ))}
+
+      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 'var(--space-2)', position: 'relative' }}>
+        <button 
+          className="nt-btn nt-btn-ghost nt-btn-sm" 
+          title="Reset Workspace"
+          onClick={() => resetWorkspace()}
+        >
+          <RotateCcw size={14} />
+        </button>
+        <div style={{ position: 'relative' }}>
+          <button 
+            className="nt-btn nt-btn-secondary nt-btn-sm"
+            onClick={() => setShowWorkspaceMenu(!showWorkspaceMenu)}
+            style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}
+          >
+            <LayoutDashboard size={14} />
+            {workspacePresets[activeWorkspaceId]?.name || 'Workspace'}
+          </button>
+          
+          {showWorkspaceMenu && (
+            <div 
+              style={{
+                position: 'absolute',
+                top: '100%',
+                right: 0,
+                marginTop: '8px',
+                background: 'var(--bg-panel-strong)',
+                border: '1px solid var(--border-primary)',
+                borderRadius: '8px',
+                boxShadow: 'var(--shadow-lg)',
+                padding: '8px',
+                zIndex: 100,
+                minWidth: '200px'
+              }}
+            >
+              <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '8px', padding: '0 8px' }}>
+                WORKSPACES
+              </div>
+              {Object.values(workspacePresets).map(preset => (
+                <button
+                  key={preset.id}
+                  className="nt-btn nt-btn-ghost nt-btn-sm"
+                  style={{ width: '100%', justifyContent: 'flex-start', marginBottom: '4px' }}
+                  onClick={() => {
+                    loadWorkspace(preset.id);
+                    setShowWorkspaceMenu(false);
+                  }}
+                >
+                  <span style={{ color: preset.id === activeWorkspaceId ? 'var(--accent-primary)' : 'inherit' }}>
+                    {preset.name}
+                  </span>
+                </button>
+              ))}
+              <div style={{ height: '1px', background: 'var(--border-muted)', margin: '8px 0' }} />
+              <button
+                className="nt-btn nt-btn-ghost nt-btn-sm"
+                style={{ width: '100%', justifyContent: 'flex-start', color: 'var(--accent-primary)' }}
+                onClick={() => {
+                  const name = prompt('Enter workspace name:');
+                  if (name) {
+                    const id = name.toLowerCase().replace(/\s+/g, '-');
+                    saveWorkspace(id, name);
+                  }
+                  setShowWorkspaceMenu(false);
+                }}
+              >
+                <Save size={14} style={{ marginRight: '8px' }} />
+                Save Current Layout
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
 
       <style dangerouslySetInnerHTML={{__html: `
         .nt-tool-shelf::-webkit-scrollbar {

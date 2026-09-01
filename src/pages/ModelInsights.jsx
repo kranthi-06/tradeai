@@ -42,7 +42,9 @@ export default function ModelInsights() {
           <div className="nt-metrics-grid mb-4">
             <div className="nt-metric-card">
               <span className="nt-metric-label">Status</span>
-              <span className="nt-metric-value text-bullish">OPERATIONAL</span>
+              <span className={`nt-metric-value ${backendConnected ? 'text-bullish' : 'text-warning'}`}>
+                {backendConnected ? 'OPERATIONAL' : 'OFFLINE (SIMULATED)'}
+              </span>
             </div>
             <div className="nt-metric-card">
               <span className="nt-metric-label">Avg Inference Time</span>
@@ -76,7 +78,9 @@ export default function ModelInsights() {
           <div className="nt-metrics-grid mb-4">
             <div className="nt-metric-card">
               <span className="nt-metric-label">Status</span>
-              <span className="nt-metric-value text-bullish">OPERATIONAL</span>
+              <span className={`nt-metric-value ${backendConnected ? 'text-bullish' : 'text-warning'}`}>
+                {backendConnected ? 'OPERATIONAL' : 'OFFLINE (SIMULATED)'}
+              </span>
             </div>
             <div className="nt-metric-card">
               <span className="nt-metric-label">Avg Latency</span>
@@ -110,7 +114,9 @@ export default function ModelInsights() {
           <div className="nt-metrics-grid mb-4">
             <div className="nt-metric-card">
               <span className="nt-metric-label">Status</span>
-              <span className="nt-metric-value text-bullish">OPERATIONAL</span>
+              <span className={`nt-metric-value ${backendConnected ? 'text-bullish' : 'text-warning'}`}>
+                {backendConnected ? 'OPERATIONAL' : 'OFFLINE (SIMULATED)'}
+              </span>
             </div>
             <div className="nt-metric-card">
               <span className="nt-metric-label">Avg Response Latency</span>
@@ -123,6 +129,62 @@ export default function ModelInsights() {
             <div className="nt-metric-card">
               <span className="nt-metric-label">Context Utilization</span>
               <span className="nt-metric-value">64%</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Topic Classifier (Unimplemented) */}
+        <div className="nt-panel" style={{ borderLeft: '3px solid var(--text-muted)' }}>
+          <div className="nt-panel-header">
+            <div className="nt-panel-title" style={{ color: 'var(--text-muted)' }}>
+              <MessageSquare size={18} />
+              Topic Classifier
+            </div>
+            <span className="nt-badge" style={{ background: 'var(--bg-soft)', color: 'var(--text-muted)' }}>NOT CONFIGURED</span>
+          </div>
+          
+          <p className="text-sm text-tertiary mb-6 max-w-3xl">
+            Categorizes raw market news into distinct financial topics (e.g., M&A, Earnings, Macro, Regulatory).
+          </p>
+
+          <div className="nt-metrics-grid mb-4" style={{ opacity: 0.5 }}>
+            <div className="nt-metric-card">
+              <span className="nt-metric-label">Status</span>
+              <span className="nt-metric-value" style={{ color: 'var(--text-muted)' }}>OFFLINE</span>
+            </div>
+            <div className="nt-metric-card">
+              <span className="nt-metric-label">Avg Latency</span>
+              <span className="nt-metric-value">-</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Volatility Forecasting (Experimental) */}
+        <div className="nt-panel" style={{ borderLeft: '3px solid var(--color-bearish)' }}>
+          <div className="nt-panel-header">
+            <div className="nt-panel-title">
+              <Activity size={18} style={{ color: 'var(--color-bearish)' }} />
+              Volatility Forecasting
+            </div>
+            <span className="nt-badge nt-badge-bearish">EXPERIMENTAL</span>
+          </div>
+          
+          <p className="text-sm text-tertiary mb-6 max-w-3xl">
+            Time-series forecasting model utilizing GARCH and LSTM architectures to predict intraday volatility spikes.
+          </p>
+
+          <div className="nt-metrics-grid mb-4">
+            <div className="nt-metric-card">
+              <span className="nt-metric-label">Status</span>
+              <span className="nt-metric-value text-bearish">UNSTABLE</span>
+            </div>
+            <div className="nt-metric-card">
+              <span className="nt-metric-label">Error Rate</span>
+              <span className="nt-metric-value text-bearish">12.4%</span>
+            </div>
+            <div className="nt-metric-card">
+              <span className="nt-metric-label">Last Inference</span>
+              <span className="nt-metric-value">4h ago</span>
             </div>
           </div>
         </div>
