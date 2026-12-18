@@ -4,8 +4,9 @@ import { ThemeProvider } from '../theme/ThemeProvider'
 import { ErrorBoundary } from '../shared/ui/ErrorBoundary'
 import AppLayout from './AppLayout'
 
-// Route-level code splitting — each page loads independently
+// Route-level code splitting
 const LandingPage = lazy(() => import('../pages/LandingPage'))
+const Overview = lazy(() => import('../pages/Overview'))
 const ResearchLab = lazy(() => import('../pages/ResearchLab'))
 const MarketExplorer = lazy(() => import('../pages/MarketExplorer'))
 const AIAnalysis = lazy(() => import('../pages/AIAnalysis'))
@@ -61,15 +62,16 @@ export default function AppShell() {
       <ThemeProvider>
         <BrowserRouter>
           <Routes>
-            {/* Public landing */}
+            {/* Public story-driven landing page */}
             <Route path="/" element={
               <Suspense fallback={<AppLoader />}>
                 <LandingPage />
               </Suspense>
             } />
 
-            {/* Application routes with shared layout */}
+            {/* Application routes inside Laboratory shell */}
             <Route element={<AppLayout />}>
+              <Route path="/overview" element={<Suspense fallback={<PageLoader />}><Overview /></Suspense>} />
               <Route path="/lab" element={<Suspense fallback={<PageLoader />}><ResearchLab /></Suspense>} />
               <Route path="/market" element={<Suspense fallback={<PageLoader />}><MarketExplorer /></Suspense>} />
               <Route path="/analysis" element={<Suspense fallback={<PageLoader />}><AIAnalysis /></Suspense>} />
@@ -86,8 +88,7 @@ export default function AppShell() {
               <Route path="/status" element={<Suspense fallback={<PageLoader />}><SystemStatus /></Suspense>} />
               <Route path="/settings" element={<Suspense fallback={<PageLoader />}><Settings /></Suspense>} />
 
-              {/* Catch-all redirect to research lab */}
-              <Route path="*" element={<Navigate to="/lab" replace />} />
+              <Route path="*" element={<Navigate to="/overview" replace />} />
             </Route>
           </Routes>
         </BrowserRouter>

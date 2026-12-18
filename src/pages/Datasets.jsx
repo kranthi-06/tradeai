@@ -1,39 +1,63 @@
-import { Database, Search, Download, HardDrive } from 'lucide-react'
+import { useState, useMemo } from 'react'
+import { Database, Search, Download } from 'lucide-react'
 
-const dummyDatasets = [
+const DATASETS = [
   {
-    name: 'Financial News Corpus',
-    size: '42.8 GB',
-    records: '12.4M',
+    name: 'NSE/BSE Daily OHLCV Feed',
+    size: 'Live Stream',
+    records: 'On-demand',
+    type: 'Time-Series / JSON',
+    source: 'yfinance (Free)',
+    status: 'ACTIVE',
+    quality: 96,
+    lastUpdated: 'On request',
+  },
+  {
+    name: 'Financial News & RSS Corpus',
+    size: 'Rolling Window',
+    records: 'Live Headlines',
     type: 'Text / JSON',
-    source: 'Aggregated News APIs',
+    source: 'Public RSS Feeds (Free)',
     status: 'ACTIVE',
-    quality: 94,
-    lastUpdated: '10 mins ago'
+    quality: 92,
+    lastUpdated: 'Live',
   },
   {
-    name: 'Market OHLC 1m (Crypto)',
-    size: '184.2 GB',
-    records: '840M',
-    type: 'Time-Series / Parquet',
-    source: 'Binance / Coinbase',
-    status: 'ACTIVE',
-    quality: 99,
-    lastUpdated: 'Live Stream'
+    name: 'Candlestick Pattern Dataset',
+    size: 'Local Repo',
+    records: 'YOLO Labels',
+    type: 'Image / YOLO',
+    source: 'vision/yolov8_dataset',
+    status: 'LOCAL',
+    quality: 88,
+    lastUpdated: 'Local disk',
   },
-  {
-    name: 'Chart Image Patterns',
-    size: '12.4 GB',
-    records: '450K',
-    type: 'Image / WebP',
-    source: 'Synthetic + Annotated',
-    status: 'ARCHIVED',
-    quality: 82,
-    lastUpdated: '2 months ago'
-  }
 ]
 
+function downloadJson(item) {
+  const blob = new Blob([JSON.stringify(item, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-metadata.json`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 export default function Datasets() {
+  const [search, setSearch] = useState('')
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return DATASETS
+    return DATASETS.filter(
+      (ds) =>
+        ds.name.toLowerCase().includes(q) ||
+        ds.source.toLowerCase().includes(q) ||
+        ds.type.toLowerCase().includes(q)
+    )
+  }, [search])
+
   return (
     <div className="nt-page">
       <div className="nt-page-header">
@@ -41,19 +65,23 @@ export default function Datasets() {
           <Database size={22} style={{ color: 'var(--accent-primary)' }} />
           <div>
             <h1 className="nt-page-title">Dataset Explorer</h1>
-            <p className="nt-page-subtitle">Manage and inspect data corpuses used for model training and inference</p>
+            <p className="nt-page-subtitle">Free, local-first data sources powering NeuroTrade AI</p>
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
-        <div className="nt-search" style={{ flex: 1, maxWidth: '400px' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-3)', marginBottom: 'var(--space-5)', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="nt-search" style={{ flex: 1, minWidth: '220px', maxWidth: '400px' }}>
           <Search size={16} className="nt-search-icon" />
-          <input type="text" className="nt-search-input" placeholder="Search datasets..." />
+          <input
+            type="text"
+            className="nt-search-input"
+            placeholder="Search datasets or sources..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
-        <button className="nt-btn nt-btn-primary">
-          <HardDrive size={14} /> Connect Source
-        </button>
+        <span className="nt-badge nt-badge-bullish">100% Free Sources</span>
       </div>
 
       <div className="nt-panel-flush">
@@ -61,32 +89,30 @@ export default function Datasets() {
           <thead>
             <tr>
               <th>Dataset Name</th>
-              <th>Size</th>
-              <th>Records</th>
+              <th>Source</th>
               <th>Format</th>
               <th>Status</th>
-              <th>Quality Score</th>
-              <th>Last Updated</th>
+              <th>Quality</th>
+              <th>Updated</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            {dummyDatasets.map((ds, i) => (
-              <tr key={i}>
+            {filtered.map((ds) => (
+              <tr key={ds.name}>
                 <td className="font-semibold text-primary">{ds.name}</td>
-                <td className="mono text-xs">{ds.size}</td>
-                <td className="mono text-xs">{ds.records}</td>
+                <td className="mono text-xs text-secondary">{ds.source}</td>
                 <td className="mono text-xs text-tertiary">{ds.type}</td>
                 <td>
-                  <span className={`nt-badge ${ds.status === 'ACTIVE' ? 'nt-badge-bullish' : 'nt-badge-neutral'}`}>
+                  <span className={`nt-badge ${ds.status === 'ACTIVE' ? 'nt-badge-bullish' : 'nt-badge-info'}`}>
                     {ds.status}
                   </span>
                 </td>
                 <td>
-                  <div className="nt-score-bar" style={{ width: '80px' }}>
+                  <div className="nt-score-bar" style={{ width: '90px' }}>
                     <div className="nt-score-bar-track">
                       <div
-                        className={`nt-score-bar-fill ${ds.quality > 90 ? 'bullish' : 'warning'}`}
+                        className={`nt-score-bar-fill ${ds.quality >= 90 ? 'bullish' : 'neutral'}`}
                         style={{ width: `${ds.quality}%` }}
                       />
                     </div>
@@ -94,12 +120,24 @@ export default function Datasets() {
                 </td>
                 <td className="mono text-xs text-tertiary">{ds.lastUpdated}</td>
                 <td style={{ textAlign: 'right' }}>
-                  <button className="nt-btn-icon text-tertiary hover:text-primary">
+                  <button
+                    className="nt-btn-icon"
+                    onClick={() => downloadJson(ds)}
+                    title="Export dataset metadata JSON"
+                    aria-label={`Download ${ds.name} metadata`}
+                  >
                     <Download size={14} />
                   </button>
                 </td>
               </tr>
             ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td colSpan={7} style={{ textAlign: 'center', padding: 'var(--space-6)', color: 'var(--text-muted)' }}>
+                  No datasets matched &ldquo;{search}&rdquo;.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

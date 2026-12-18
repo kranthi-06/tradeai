@@ -133,36 +133,36 @@ async def lifespan(app: FastAPI):
     logger.info(f"  Starting up...")
     logger.info("=" * 60)
 
-    # Fail-fast config validation. Desktop mode is a local vision runtime and
-    # must boot even when cloud services are unavailable.
-    missing = []
-    if not IS_DESKTOP_RUNTIME and not settings.MONGODB_URI:
-        missing.append("MONGODB_URI")
-    if not settings.REDIS_URL:
-        missing.append("REDIS_URL")
-    if not IS_DESKTOP_RUNTIME and not settings.JWT_SECRET:
-        missing.append("JWT_SECRET")
-    if not IS_DESKTOP_RUNTIME and not settings.GROQ_API_KEY:
-        missing.append("GROQ_API_KEY")
-    if not IS_DESKTOP_RUNTIME and not settings.NEWS_API_KEY:
-        missing.append("NEWS_API_KEY")
-    if missing:
-        raise RuntimeError(f"Missing required environment variables: {', '.join(missing)}")
+    # Graceful zero-paid-key startup: external cloud services are optional so
+    # NeuroTrade AI can run completely free on localhost without paid API keys.
+    optional_missing = []
+    if not settings.MONGODB_URI:
+        optional_missing.append("MONGODB_URI")
+    if not settings.JWT_SECRET:
+        optional_missing.append("JWT_SECRET")
+    if not settings.GROQ_API_KEY:
+        optional_missing.append("GROQ_API_KEY")
+    if not settings.NEWS_API_KEY:
+        optional_missing.append("NEWS_API_KEY")
+    if optional_missing:
+        logger.warning(
+            "Running in free local mode — optional integrations not configured: %s",
+            ", ".join(optional_missing),
+        )
 
-    # Connect to MongoDB Atlas
-    if IS_DESKTOP_RUNTIME:
-        logger.info("Desktop runtime active: skipping MongoDB startup")
+    # Connect to MongoDB only if configured and not in desktop runtime
+    if IS_DESKTOP_RUNTIME or not settings.MONGODB_URI:
+        logger.info("MongoDB not configured or desktop runtime active: using stateless/in-memory mode")
     else:
         try:
             await connect_db()
-            logger.info("MongoDB Atlas connected")
+            logger.info("MongoDB connected")
         except Exception as e:
-            logger.error(f"MongoDB connection failed: {e}")
-            raise
+            logger.warning(f"MongoDB unavailable, continuing without persistent DB: {e}")
 
-    # Connect Redis realtime bus
-    if IS_DESKTOP_RUNTIME:
-        logger.info("Desktop runtime active: using direct WebSocket vision stream")
+    # Connect Redis realtime bus only if reachable
+    if IS_DESKTOP_RUNTIME or not settings.REDIS_URL:
+        logger.info("Using direct single-node WebSocket stream")
     else:
         try:
             await realtime_bus.connect()
@@ -171,12 +171,8 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.warning(f"Redis realtime bus unavailable, websockets will run in single-node mode: {e}")
 
-    logger.info("✅ Groq API key configured")
-    logger.info("✅ NewsAPI key configured")
-    logger.info("✅ JWT secret configured")
-
     logger.info("=" * 60)
-    logger.info("  🚀 NeuroTrade AI is LIVE")
+    logger.info("  NeuroTrade AI is LIVE (free local-first mode supported)")
     logger.info("=" * 60)
 
     yield

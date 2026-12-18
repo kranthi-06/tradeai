@@ -1,27 +1,36 @@
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink, Link } from 'react-router-dom'
 import {
   FlaskConical, TrendingUp, Brain, ScanEye, Newspaper,
-  Radio, LayoutPanelLeft, List, Beaker, Cpu, Database, Network,
-  Activity, Settings, ChevronLeft, ChevronRight, Sparkles, Home, BookOpen, GitCompare
+  Radio, LayoutPanelLeft, List, Beaker, Cpu, Database,
+  Activity, Settings, Sparkles, LayoutDashboard, BookOpen, ExternalLink
 } from 'lucide-react'
 import { useUIStore } from '../store'
 
 const navSections = [
   {
-    title: 'OVERVIEW',
+    title: 'LABORATORY',
     items: [
-      { to: '/', label: 'Overview', icon: Home },
+      { to: '/overview', label: 'Overview', icon: LayoutDashboard },
       { to: '/lab', label: 'Research Lab', icon: FlaskConical },
+      { to: '/workspace', label: 'Workspace', icon: LayoutPanelLeft },
+    ],
+  },
+  {
+    title: 'MARKETS & SIGNALS',
+    items: [
+      { to: '/market', label: 'Market Explorer', icon: TrendingUp },
+      { to: '/watchlists', label: 'Watchlists', icon: List },
+      { to: '/signals', label: 'Signal Lab', icon: Radio },
+      { to: '/analysis', label: 'AI Analysis', icon: Brain },
     ],
   },
   {
     title: 'INTELLIGENCE',
     items: [
-      { to: '/models', label: 'Model Insights', icon: Cpu },
-      { to: '/market', label: 'Market Intelligence', icon: TrendingUp },
-      { to: '/news', label: 'Sentiment Analysis', icon: Newspaper },
+      { to: '/news', label: 'News & Sentiment', icon: Newspaper },
       { to: '/chart-intelligence', label: 'Vision Analysis', icon: ScanEye },
       { to: '/reasoning', label: 'AI Reasoning', icon: Brain },
+      { to: '/models', label: 'Model Insights', icon: Cpu },
     ],
   },
   {
@@ -29,7 +38,6 @@ const navSections = [
     items: [
       { to: '/experiments', label: 'Experiments', icon: Beaker },
       { to: '/datasets', label: 'Datasets', icon: Database },
-      { to: '/workspace', label: 'Research Notes', icon: LayoutPanelLeft },
       { to: '/findings', label: 'Findings', icon: BookOpen },
     ],
   },
@@ -43,31 +51,23 @@ const navSections = [
 
 export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
   const backendConnected = useUIStore((s) => s.backendConnected)
-  const location = useLocation()
 
   return (
     <aside className={`nt-sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
-      {/* Brand */}
       <div className="nt-sidebar-header">
-        {!collapsed && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-            <div className="nt-header-brand-icon">
-              <Sparkles size={15} />
-            </div>
-            <div className="nt-header-brand-text">
-              <span className="nt-header-brand-name">NEUROTRADE</span>
-              <span className="nt-header-brand-tagline">AI Research Lab</span>
-            </div>
-          </div>
-        )}
-        {collapsed && (
-          <div className="nt-header-brand-icon" style={{ margin: '0 auto' }}>
+        <Link to="/overview" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', margin: collapsed ? '0 auto' : 0, textDecoration: 'none' }}>
+          <div className="nt-header-brand-icon">
             <Sparkles size={15} />
           </div>
-        )}
+          {!collapsed && (
+            <div className="nt-header-brand-text">
+              <span className="nt-header-brand-name">NEUROTRADE</span>
+              <span className="nt-header-brand-tagline">Trading AI Lab</span>
+            </div>
+          )}
+        </Link>
       </div>
 
-      {/* Navigation */}
       <nav className="nt-sidebar-nav" role="navigation" aria-label="Main navigation">
         {navSections.map((section) => (
           <div key={section.title} className="nt-sidebar-section">
@@ -91,7 +91,6 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
         ))}
       </nav>
 
-      {/* Footer */}
       <div className="nt-sidebar-footer">
         <NavLink
           to="/settings"
@@ -103,9 +102,19 @@ export default function Sidebar({ collapsed, mobileOpen, onCloseMobile }) {
           <span className="nt-nav-label">Settings</span>
         </NavLink>
 
+        <NavLink
+          to="/"
+          className="nt-nav-item"
+          onClick={onCloseMobile}
+          title={collapsed ? 'Landing Page' : undefined}
+        >
+          <span className="nt-nav-icon"><ExternalLink size={16} /></span>
+          <span className="nt-nav-label">Project Story</span>
+        </NavLink>
+
         <div className="nt-sidebar-status" style={{ marginTop: 'var(--space-2)' }}>
           <span className={`nt-status-dot ${backendConnected ? 'online' : 'connecting'}`} />
-          <span>{backendConnected ? 'AI ENGINE ONLINE' : 'CONNECTING...'}</span>
+          <span>{backendConnected ? 'API ONLINE' : 'FREE LOCAL MODE'}</span>
         </div>
       </div>
     </aside>

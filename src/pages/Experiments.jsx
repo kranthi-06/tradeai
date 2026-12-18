@@ -1,41 +1,103 @@
-import { useState } from 'react'
-import { Beaker, Search, Filter, Play, CheckCircle2, Clock } from 'lucide-react'
+import { useState, useMemo } from 'react'
+import { Beaker, Search, Plus, CheckCircle2, Clock, Trash2, X } from 'lucide-react'
 
-const dummyExperiments = [
+const STORAGE_KEY = 'neurotrade-experiments'
+
+const DEFAULT_EXPERIMENTS = [
   {
     id: 'EXP-024',
     title: 'Market Sentiment vs Short-Term Volatility',
     hypothesis: 'Determine whether aggregated financial-news sentiment contains measurable predictive information about short-term market volatility.',
-    model: 'NLP Sentiment Engine v2.1',
-    dataset: 'Financial News Corpus (2023-2024)',
+    model: 'Local Lexicon / FinBERT Sentiment',
+    dataset: 'Free RSS & Financial News Feed',
     status: 'RUNNING',
     date: '2026-08-28',
-    metrics: { accuracy: 'N/A', inferenceTime: '42ms' }
+    metrics: { accuracy: 'Pending', inferenceTime: '42ms' },
   },
   {
     id: 'EXP-023',
     title: 'YOLOv8 Head & Shoulders Detection Accuracy',
-    hypothesis: 'Evaluate the precision of the fine-tuned YOLOv8 model on detecting complex head and shoulders patterns in 15m timeframes.',
-    model: 'YOLOv8-FinVision',
-    dataset: 'OHLC Image Set (1.2M records)',
+    hypothesis: 'Evaluate precision of the local YOLOv8 model on detecting head and shoulders patterns in 15m timeframes.',
+    model: 'YOLOv8-FinVision (Local)',
+    dataset: 'Local Candlestick Dataset',
     status: 'COMPLETED',
     date: '2026-08-20',
-    metrics: { accuracy: '89.4%', inferenceTime: '18ms' }
+    metrics: { accuracy: '89.4%', inferenceTime: '18ms' },
   },
   {
     id: 'EXP-022',
-    title: 'LLM Reasoning on Fed Rate Hike Minutes',
-    hypothesis: 'Can a localized LLM extract hawkish/dovish sentiment shifts faster than traditional NLP pipelines?',
-    model: 'ReasoningEngine-7B',
-    dataset: 'FOMC Minutes (2010-2026)',
+    title: 'RSI + Volume Confirmation Breakout Filter',
+    hypothesis: 'Combining RSI divergence with 1.5x volume spike filters false breakouts in large-cap NSE stocks.',
+    model: 'Quantitative Signal Engine',
+    dataset: 'yfinance Daily OHLC (Free)',
     status: 'COMPLETED',
     date: '2026-08-15',
-    metrics: { accuracy: '92.1%', inferenceTime: '850ms' }
-  }
+    metrics: { accuracy: '92.1%', inferenceTime: '4ms' },
+  },
 ]
 
+function loadExperiments() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed
+  } catch {}
+  return DEFAULT_EXPERIMENTS
+}
+
 export default function Experiments() {
+  const [experiments, setExperiments] = useState(loadExperiments)
   const [searchTerm, setSearchTerm] = useState('')
+  const [statusFilter, setStatusFilter] = useState('ALL')
+  const [showForm, setShowForm] = useState(false)
+  const [form, setForm] = useState({ title: '', hypothesis: '', model: 'Quantitative Signal Engine', dataset: 'yfinance Daily OHLC' })
+
+  const persist = (next) => {
+    setExperiments(next)
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)) } catch {}
+  }
+
+  const handleCreate = (e) => {
+    e.preventDefault()
+    if (!form.title.trim() || !form.hypothesis.trim()) return
+    const nextNum = experiments.length + 25
+    const entry = {
+      id: `EXP-${String(nextNum).padStart(3, '0')}`,
+      title: form.title.trim(),
+      hypothesis: form.hypothesis.trim(),
+      model: form.model.trim() || 'Local Model',
+      dataset: form.dataset.trim() || 'Local Dataset',
+      status: 'RUNNING',
+      date: new Date().toISOString().slice(0, 10),
+      metrics: { accuracy: 'Pending', inferenceTime: '—' },
+    }
+    persist([entry, ...experiments])
+    setForm({ title: '', hypothesis: '', model: 'Quantitative Signal Engine', dataset: 'yfinance Daily OHLC' })
+    setShowForm(false)
+  }
+
+  const toggleStatus = (id) => {
+    persist(experiments.map((exp) =>
+      exp.id === id ? { ...exp, status: exp.status === 'RUNNING' ? 'COMPLETED' : 'RUNNING' } : exp
+    ))
+  }
+
+  const removeExperiment = (id) => {
+    persist(experiments.filter((exp) => exp.id !== id))
+  }
+
+  const filtered = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase()
+    return experiments.filter((exp) => {
+      const matchStatus = statusFilter === 'ALL' || exp.status === statusFilter
+      const matchQuery = !q ||
+        exp.id.toLowerCase().includes(q) ||
+        exp.title.toLowerCase().includes(q) ||
+        exp.hypothesis.toLowerCase().includes(q) ||
+        exp.model.toLowerCase().includes(q)
+      return matchStatus && matchQuery
+    })
+  }, [experiments, searchTerm, statusFilter])
 
   return (
     <div className="nt-page">
@@ -44,64 +106,128 @@ export default function Experiments() {
           <Beaker size={22} style={{ color: 'var(--accent-primary)' }} />
           <div>
             <h1 className="nt-page-title">Research Experiments</h1>
-            <p className="nt-page-subtitle">Track and manage active AI model experiments and hypotheses</p>
+            <p className="nt-page-subtitle">Track hypotheses, local model evaluations, and outcomes</p>
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-6)' }}>
-        <div className="nt-search" style={{ flex: 1, maxWidth: '400px' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-3)', marginBottom: 'var(--space-5)', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="nt-search" style={{ flex: 1, minWidth: '220px', maxWidth: '380px' }}>
           <Search size={16} className="nt-search-icon" />
           <input
             type="text"
             className="nt-search-input"
-            placeholder="Search experiments by ID or title..."
+            placeholder="Search experiments by ID, title, or model..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        <button className="nt-btn nt-btn-secondary">
-          <Filter size={14} /> Filter
-        </button>
-        <button className="nt-btn nt-btn-primary">
-          <Play size={14} /> New Experiment
+        <div className="nt-tabs-pills">
+          {['ALL', 'RUNNING', 'COMPLETED'].map((st) => (
+            <button
+              key={st}
+              className={`nt-tab-pill ${statusFilter === st ? 'active' : ''}`}
+              onClick={() => setStatusFilter(st)}
+            >
+              {st === 'ALL' ? 'All' : st.charAt(0) + st.slice(1).toLowerCase()}
+            </button>
+          ))}
+        </div>
+        <button className="nt-btn nt-btn-primary nt-btn-sm" onClick={() => setShowForm((v) => !v)}>
+          {showForm ? <><X size={14} /> Cancel</> : <><Plus size={14} /> New Experiment</>}
         </button>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        {dummyExperiments.map(exp => (
-          <div key={exp.id} className="nt-panel">
-            <div className="nt-panel-header" style={{ marginBottom: 'var(--space-2)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-                <span className="mono font-semibold" style={{ color: 'var(--accent-primary)' }}>{exp.id}</span>
-                <span className="font-semibold">{exp.title}</span>
-              </div>
-              <span className={`nt-badge ${exp.status === 'RUNNING' ? 'nt-badge-info animate-pulse-subtle' : 'nt-badge-neutral'}`}>
-                {exp.status === 'RUNNING' ? <Clock size={12} /> : <CheckCircle2 size={12} />}
-                {exp.status}
-              </span>
-            </div>
-            
-            <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-4)', lineHeight: 'var(--leading-relaxed)', maxWidth: '800px' }}>
-              <strong>Hypothesis:</strong> <span style={{ fontStyle: 'italic' }}>"{exp.hypothesis}"</span>
-            </div>
-            
-            <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap', fontSize: 'var(--text-sm)' }}>
-              <div>
-                <span style={{ color: 'var(--text-tertiary)' }}>Model:</span> <span className="mono">{exp.model}</span>
-              </div>
-              <div>
-                <span style={{ color: 'var(--text-tertiary)' }}>Dataset:</span> <span className="mono">{exp.dataset}</span>
-              </div>
-              <div>
-                <span style={{ color: 'var(--text-tertiary)' }}>Accuracy:</span> <span className="mono font-semibold">{exp.metrics.accuracy}</span>
-              </div>
-              <div>
-                <span style={{ color: 'var(--text-tertiary)' }}>Latency:</span> <span className="mono">{exp.metrics.inferenceTime}</span>
-              </div>
-            </div>
+      {showForm && (
+        <form onSubmit={handleCreate} className="nt-panel" style={{ marginBottom: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+            <input
+              type="text"
+              placeholder="Experiment title"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              required
+              style={{ padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 'var(--text-sm)' }}
+            />
+            <input
+              type="text"
+              placeholder="Model (e.g. YOLOv8, RSI Engine)"
+              value={form.model}
+              onChange={(e) => setForm({ ...form, model: e.target.value })}
+              style={{ padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 'var(--text-sm)' }}
+            />
           </div>
-        ))}
+          <textarea
+            placeholder="Hypothesis to test..."
+            value={form.hypothesis}
+            onChange={(e) => setForm({ ...form, hypothesis: e.target.value })}
+            required
+            rows={2}
+            style={{ padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 'var(--text-sm)', resize: 'vertical' }}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+            <input
+              type="text"
+              placeholder="Dataset name"
+              value={form.dataset}
+              onChange={(e) => setForm({ ...form, dataset: e.target.value })}
+              style={{ flex: 1, minWidth: '200px', padding: '8px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-primary)', background: 'var(--bg-input)', color: 'var(--text-primary)', fontSize: 'var(--text-sm)' }}
+            />
+            <button type="submit" className="nt-btn nt-btn-primary nt-btn-sm">Save Experiment</button>
+          </div>
+        </form>
+      )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+        {filtered.length === 0 ? (
+          <div className="nt-empty-state nt-panel">
+            <Beaker size={28} className="nt-empty-state-icon" />
+            <span className="nt-empty-state-title">No matching experiments</span>
+            <span className="nt-empty-state-text">Try clearing your filters or add a new experiment above.</span>
+          </div>
+        ) : (
+          filtered.map((exp) => (
+            <div key={exp.id} className="nt-panel">
+              <div className="nt-panel-header" style={{ marginBottom: 'var(--space-2)', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+                  <span className="mono font-semibold" style={{ color: 'var(--accent-primary)' }}>{exp.id}</span>
+                  <span className="font-semibold">{exp.title}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+                  <button
+                    onClick={() => toggleStatus(exp.id)}
+                    className={`nt-badge ${exp.status === 'RUNNING' ? 'nt-badge-info' : 'nt-badge-bullish'}`}
+                    style={{ cursor: 'pointer', border: 'none' }}
+                    title="Click to toggle status"
+                  >
+                    {exp.status === 'RUNNING' ? <Clock size={12} /> : <CheckCircle2 size={12} />}
+                    {exp.status}
+                  </button>
+                  <button
+                    onClick={() => removeExperiment(exp.id)}
+                    className="nt-btn-icon"
+                    title="Delete experiment"
+                    aria-label={`Delete ${exp.id}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ fontSize: 'var(--text-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-3)', lineHeight: 'var(--leading-relaxed)', maxWidth: '820px' }}>
+                <strong>Hypothesis:</strong> <span style={{ fontStyle: 'italic' }}>&ldquo;{exp.hypothesis}&rdquo;</span>
+              </div>
+
+              <div style={{ display: 'flex', gap: 'var(--space-5)', flexWrap: 'wrap', fontSize: 'var(--text-xs)', color: 'var(--text-tertiary)' }}>
+                <div>Model: <span className="mono text-primary">{exp.model}</span></div>
+                <div>Dataset: <span className="mono text-primary">{exp.dataset}</span></div>
+                <div>Accuracy: <span className="mono font-semibold text-primary">{exp.metrics.accuracy}</span></div>
+                <div>Latency: <span className="mono text-primary">{exp.metrics.inferenceTime}</span></div>
+                <div>Date: <span className="mono">{exp.date}</span></div>
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </div>
   )
