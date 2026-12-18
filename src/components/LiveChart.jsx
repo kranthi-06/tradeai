@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CandlestickChart, LineChart, RefreshCw, ZoomIn, ZoomOut, RotateCcw,
-  Activity
+  Activity, Crosshair, Grid
 } from 'lucide-react'
 import { fetchLiveSignal } from '../services/api'
+
+const INDICATOR_TOOLS = [
+  { id: 'volume', label: 'Volume', dot: '#64748b' },
+  { id: 'ema20', label: 'EMA 20', dot: '#38bdf8' },
+  { id: 'ema50', label: 'EMA 50', dot: '#f5a623' },
+  { id: 'sma200', label: 'SMA', dot: '#a78bfa' },
+  { id: 'bollinger', label: 'Bollinger', dot: '#c084fc' },
+  { id: 'rsi', label: 'RSI (14)', dot: '#8b5cf6' },
+]
 
 function computeEMA(values, period) {
   if (!values.length) return []
@@ -120,8 +129,9 @@ function linePathFromSeries(values, xAt, yAt) {
 export default function LiveChart({
   symbol = 'RELIANCE.NS',
   timeframe = '1d',
-  activeIndicators = ['volume', 'ema20', 'rsi'],
-  height = 420,
+  activeIndicators: controlledIndicators,
+  onToggleIndicator,
+  height = 440,
   compact = false,
 }) {
   const [payload, setPayload] = useState(null)
@@ -130,9 +140,28 @@ export default function LiveChart({
   const [chartType, setChartType] = useState('candles')
   const [visibleCount, setVisibleCount] = useState(90)
   const [hoverIdx, setHoverIdx] = useState(null)
+  const [showGrid, setShowGrid] = useState(true)
+  const [showCrosshair, setShowCrosshair] = useState(true)
+  const [localIndicators, setLocalIndicators] = useState(
+    controlledIndicators || ['volume', 'ema20', 'rsi']
+  )
   const containerRef = useRef(null)
   const svgRef = useRef(null)
   const [boxWidth, setBoxWidth] = useState(820)
+
+  const activeIndicators = onToggleIndicator && Array.isArray(controlledIndicators)
+    ? controlledIndicators
+    : localIndicators
+
+  const handleToggleIndicator = useCallback((id) => {
+    if (onToggleIndicator) {
+      onToggleIndicator(id)
+    } else {
+      setLocalIndicators((prev) =>
+        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      )
+    }
+  }, [onToggleIndicator])
 
   const cleanSymbol = symbol?.replace('.NS', '').replace('.BO', '').replace('^', '') || ''
   const currencyPrefix = payload?.currency === 'USD' ? '$' : '₹'
@@ -214,17 +243,18 @@ export default function LiveChart({
     }
   }, [fullSeries, series.length, showEma20, showEma50, showSma200, showBollinger, showRsi])
 
-  const numericHeight = typeof height === 'number' ? height : compact ? 310 : 420
-  const toolbarH = 40
-  const chartH = Math.max(180, numericHeight - toolbarH - 8)
+  const numericHeight = typeof height === 'number' ? height : compact ? 320 : 440
+  const row1H = 38
+  const row2H = 34
+  const chartH = Math.max(180, numericHeight - row1H - row2H)
   const W = Math.max(320, boxWidth)
   const PAD_L = 10
   const PAD_R = compact ? 58 : 72
-  const PAD_T = 16
+  const PAD_T = 28 // room for floating OHLC overlay without touching candles
   const PAD_B = 24
-  const rsiH = showRsi ? 72 : 0
+  const rsiH = showRsi ? 70 : 0
   const rsiGap = showRsi ? 12 : 0
-  const priceH = chartH - PAD_T - PAD_B - rsiH - rsiGap
+  const priceH = Math.max(100, chartH - PAD_T - PAD_B - rsiH - rsiGap)
   const innerW = W - PAD_L - PAD_R
 
   const { minP, maxP, maxV, yTicks, prevClose, xAt, yAt, candleW } = useMemo(() => {
@@ -273,6 +303,7 @@ export default function LiveChart({
   const accentColor = isUpOverall ? 'var(--color-bullish)' : 'var(--color-bearish)'
 
   const handlePointerMove = (e) => {
+    if (!showCrosshair) return
     const rect = svgRef.current?.getBoundingClientRect()
     if (!rect || !series.length) return
     const relX = ((e.clientX - rect.left) / rect.width) * W
@@ -305,10 +336,11 @@ export default function LiveChart({
   return (
     <div
       ref={containerRef}
+      className="nt-livechart-root"
       style={{
         width: '100%',
         height: typeof height === 'number' ? `${height}px` : height,
-        minHeight: compact ? '260px' : '360px',
+        minHeight: compact ? '270px' : '380px',
         display: 'flex',
         flexDirection: 'column',
         background: 'var(--bg-panel)',
@@ -317,146 +349,268 @@ export default function LiveChart({
         position: 'relative',
       }}
     >
-      {/* Top terminal toolbar & OHLCV legend */}
-      <div style={{
-        minHeight: `${toolbarH}px`,
-        padding: '6px 10px',
-        borderBottom: '1px solid var(--border-secondary)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: '8px',
-        flexWrap: 'wrap',
-        background: 'var(--bg-secondary)',
-      }}>
-        <div className="mono" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', flexWrap: 'wrap', minWidth: 0 }}>
-          <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+      <style>{`
+        .nt-lc-btn {
+          height: 26px;
+          min-width: 26px;
+          padding: 0 7px;
+          border-radius: 5px;
+          border: 1px solid var(--border-secondary);
+          background: transparent;
+          color: var(--text-muted);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          cursor: pointer;
+          flex-shrink: 0;
+          white-space: nowrap;
+          font-size: 11px;
+          font-family: var(--font-mono, monospace);
+          transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+          transform: none !important;
+        }
+        .nt-lc-btn:hover {
+          background: var(--bg-panel);
+          color: var(--text-primary);
+          border-color: var(--border-primary);
+          transform: none !important;
+        }
+        .nt-lc-btn.active {
+          background: var(--bg-panel);
+          color: var(--color-bullish);
+          border-color: var(--color-bullish-border, var(--color-bullish));
+        }
+        .nt-lc-pill {
+          height: 22px;
+          padding: 0 8px;
+          border-radius: 99px;
+          border: 1px solid var(--border-secondary);
+          background: transparent;
+          color: var(--text-muted);
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          cursor: pointer;
+          flex-shrink: 0;
+          white-space: nowrap;
+          font-size: 10.5px;
+          font-weight: 500;
+          font-family: var(--font-mono, monospace);
+          transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+          transform: none !important;
+        }
+        .nt-lc-pill:hover {
+          color: var(--text-primary);
+          border-color: var(--border-primary);
+          background: var(--bg-panel);
+          transform: none !important;
+        }
+        .nt-lc-pill.active {
+          color: var(--text-primary);
+          background: var(--bg-panel);
+          border-color: var(--border-primary);
+        }
+        .nt-lc-scroll {
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+        }
+        .nt-lc-scroll::-webkit-scrollbar {
+          display: none;
+        }
+      `}</style>
+
+      {/* Row 1: Fixed-height primary toolbar (zero wrapping, zero vertical jump) */}
+      <div
+        style={{
+          height: `${row1H}px`,
+          minHeight: `${row1H}px`,
+          maxHeight: `${row1H}px`,
+          flexShrink: 0,
+          padding: '0 10px',
+          borderBottom: '1px solid var(--border-secondary)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          background: 'var(--bg-secondary)',
+          overflow: 'hidden',
+        }}
+      >
+        <div className="mono" style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>
             {symbol}
           </span>
-          <span className="nt-badge nt-badge-bullish" style={{ fontSize: '9px', padding: '1px 5px' }}>
+          <span className="nt-badge nt-badge-bullish" style={{ fontSize: '9px', padding: '1px 6px', flexShrink: 0 }}>
             {timeframe.toUpperCase()} · LIVE
           </span>
-          {activeBar && (
-            <>
-              <span style={{ color: 'var(--text-muted)' }}>O <strong style={{ color: 'var(--text-primary)' }}>{activeBar.o.toFixed(2)}</strong></span>
-              <span style={{ color: 'var(--text-muted)' }}>H <strong style={{ color: 'var(--text-primary)' }}>{activeBar.h.toFixed(2)}</strong></span>
-              <span style={{ color: 'var(--text-muted)' }}>L <strong style={{ color: 'var(--text-primary)' }}>{activeBar.l.toFixed(2)}</strong></span>
-              <span style={{ color: 'var(--text-muted)' }}>C <strong style={{ color: activeBar.c >= activeBar.o ? 'var(--color-bullish)' : 'var(--color-bearish)' }}>{activeBar.c.toFixed(2)}</strong></span>
-              {!compact && (
-                <>
-                  <span style={{ color: activePct >= 0 ? 'var(--color-bullish)' : 'var(--color-bearish)' }}>
-                    {activePct >= 0 ? '+' : ''}{activePct.toFixed(2)}%
-                  </span>
-                  <span style={{ color: 'var(--text-muted)' }}>V {formatVol(activeBar.v)}</span>
-                </>
-              )}
-            </>
+          {!compact && payload?.exchange && (
+            <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+              {payload.exchange} · {currencyPrefix}
+            </span>
           )}
         </div>
 
-        {/* Chart mode + Zoom + Refresh */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
           <button
             type="button"
-            title="Candlestick view"
+            className={`nt-lc-btn ${chartType === 'candles' ? 'active' : ''}`}
+            title="Candlestick chart"
             onClick={() => setChartType('candles')}
-            style={{
-              padding: '4px 6px',
-              borderRadius: '5px',
-              border: '1px solid var(--border-secondary)',
-              background: chartType === 'candles' ? 'var(--bg-panel)' : 'transparent',
-              color: chartType === 'candles' ? 'var(--color-bullish)' : 'var(--text-muted)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-            }}
           >
             <CandlestickChart size={13} />
+            {!compact && <span>Candles</span>}
           </button>
           <button
             type="button"
-            title="Area line view"
+            className={`nt-lc-btn ${chartType === 'line' ? 'active' : ''}`}
+            title="Area line chart"
             onClick={() => setChartType('line')}
-            style={{
-              padding: '4px 6px',
-              borderRadius: '5px',
-              border: '1px solid var(--border-secondary)',
-              background: chartType === 'line' ? 'var(--bg-panel)' : 'transparent',
-              color: chartType === 'line' ? 'var(--color-bullish)' : 'var(--text-muted)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-            }}
           >
             <LineChart size={13} />
+            {!compact && <span>Line</span>}
           </button>
+
+          <span style={{ width: '1px', height: '16px', background: 'var(--border-secondary)', margin: '0 2px', flexShrink: 0 }} />
+
           <button
             type="button"
+            className="nt-lc-btn"
             title="Zoom in"
             onClick={() => setVisibleCount((c) => Math.max(20, Math.round(c * 0.7)))}
-            style={{
-              padding: '4px 6px',
-              borderRadius: '5px',
-              border: '1px solid var(--border-secondary)',
-              background: 'transparent',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-            }}
           >
             <ZoomIn size={13} />
           </button>
           <button
             type="button"
+            className="nt-lc-btn"
             title="Zoom out"
             onClick={() => setVisibleCount((c) => Math.min(220, Math.round(c * 1.4)))}
-            style={{
-              padding: '4px 6px',
-              borderRadius: '5px',
-              border: '1px solid var(--border-secondary)',
-              background: 'transparent',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-            }}
           >
             <ZoomOut size={13} />
           </button>
           <button
             type="button"
-            title="Reset zoom"
+            className="nt-lc-btn"
+            title="Reset view"
             onClick={() => setVisibleCount(90)}
-            style={{
-              padding: '4px 6px',
-              borderRadius: '5px',
-              border: '1px solid var(--border-secondary)',
-              background: 'transparent',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-            }}
           >
             <RotateCcw size={12} />
           </button>
           <button
             type="button"
+            className="nt-lc-btn"
             title="Refresh live data"
             onClick={() => loadData(false)}
-            style={{
-              padding: '4px 6px',
-              borderRadius: '5px',
-              border: '1px solid var(--border-secondary)',
-              background: 'transparent',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-            }}
           >
             <RefreshCw size={12} className={loading ? 'nt-spin' : ''} />
           </button>
         </div>
       </div>
 
-      {/* Main Chart Body */}
-      <div style={{ flex: 1, position: 'relative', minHeight: 0, background: 'var(--bg-root)' }}>
+      {/* Row 2: Fixed-height indicator & chart tools strip right at the top */}
+      <div
+        className="nt-lc-scroll"
+        style={{
+          height: `${row2H}px`,
+          minHeight: `${row2H}px`,
+          maxHeight: `${row2H}px`,
+          flexShrink: 0,
+          padding: '0 10px',
+          borderBottom: '1px solid var(--border-secondary)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '6px',
+          background: 'var(--bg-panel)',
+          overflowX: 'auto',
+          overflowY: 'hidden',
+        }}
+      >
+        <span className="mono" style={{ fontSize: '9.5px', color: 'var(--text-muted)', letterSpacing: '0.06em', flexShrink: 0, marginRight: '2px' }}>
+          INDICATORS
+        </span>
+        {INDICATOR_TOOLS.filter((tool) => !(compact && tool.id === 'rsi')).map((tool) => {
+          const isActive = activeIndicators.includes(tool.id)
+          return (
+            <button
+              key={tool.id}
+              type="button"
+              className={`nt-lc-pill ${isActive ? 'active' : ''}`}
+              onClick={() => handleToggleIndicator(tool.id)}
+              title={`Toggle ${tool.label}`}
+            >
+              <span style={{
+                width: '6px',
+                height: '6px',
+                borderRadius: '50%',
+                background: isActive ? tool.dot : 'var(--border-primary)',
+                flexShrink: 0,
+              }} />
+              <span>{tool.label}</span>
+            </button>
+          )
+        })}
+
+        <span style={{ width: '1px', height: '14px', background: 'var(--border-secondary)', margin: '0 2px', flexShrink: 0 }} />
+
+        <button
+          type="button"
+          className={`nt-lc-pill ${showCrosshair ? 'active' : ''}`}
+          onClick={() => { setShowCrosshair((v) => !v); setHoverIdx(null) }}
+          title="Toggle crosshair"
+        >
+          <Crosshair size={11} />
+          <span>Crosshair</span>
+        </button>
+        <button
+          type="button"
+          className={`nt-lc-pill ${showGrid ? 'active' : ''}`}
+          onClick={() => setShowGrid((v) => !v)}
+          title="Toggle grid lines"
+        >
+          <Grid size={11} />
+          <span>Grid</span>
+        </button>
+      </div>
+
+      {/* Main Chart Pane (fixed flex area, floating OHLC overlay never shifts buttons) */}
+      <div style={{ flex: 1, position: 'relative', minHeight: 0, background: 'var(--bg-root)', overflow: 'hidden' }}>
+        {/* Floating fixed-width OHLCV Legend */}
+        {activeBar && !loading && (
+          <div
+            className="mono"
+            style={{
+              position: 'absolute',
+              top: '6px',
+              left: '10px',
+              right: `${PAD_R + 6}px`,
+              zIndex: 2,
+              pointerEvents: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              fontSize: '10.5px',
+              fontVariantNumeric: 'tabular-nums',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            <span style={{ color: 'var(--text-muted)' }}>O <strong style={{ color: 'var(--text-primary)' }}>{activeBar.o.toFixed(2)}</strong></span>
+            <span style={{ color: 'var(--text-muted)' }}>H <strong style={{ color: 'var(--text-primary)' }}>{activeBar.h.toFixed(2)}</strong></span>
+            <span style={{ color: 'var(--text-muted)' }}>L <strong style={{ color: 'var(--text-primary)' }}>{activeBar.l.toFixed(2)}</strong></span>
+            <span style={{ color: 'var(--text-muted)' }}>C <strong style={{ color: activeBar.c >= activeBar.o ? 'var(--color-bullish)' : 'var(--color-bearish)' }}>{activeBar.c.toFixed(2)}</strong></span>
+            {!compact && (
+              <>
+                <span style={{ color: activePct >= 0 ? 'var(--color-bullish)' : 'var(--color-bearish)', fontWeight: 600 }}>
+                  {activePct >= 0 ? '+' : ''}{activePct.toFixed(2)}%
+                </span>
+                <span style={{ color: 'var(--text-muted)' }}>Vol {formatVol(activeBar.v)}</span>
+              </>
+            )}
+          </div>
+        )}
+
         {loading && !series.length ? (
           <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', color: 'var(--text-muted)' }}>
             <div className="nt-loading-spinner" />
@@ -474,7 +628,7 @@ export default function LiveChart({
           <svg
             ref={svgRef}
             viewBox={`0 0 ${W} ${chartH}`}
-            style={{ width: '100%', height: '100%', display: 'block', touchAction: 'pan-y' }}
+            style={{ width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: showCrosshair ? 'crosshair' : 'default' }}
             onPointerMove={handlePointerMove}
             onPointerLeave={() => setHoverIdx(null)}
           >
@@ -485,20 +639,22 @@ export default function LiveChart({
               </linearGradient>
             </defs>
 
-            {/* Price horizontal grid + Y-axis labels */}
+            {/* Horizontal grid + Y-axis labels */}
             {yTicks.map((tick, i) => {
               const y = yAt(tick)
               return (
                 <g key={i}>
-                  <line
-                    x1={PAD_L}
-                    y1={y}
-                    x2={W - PAD_R}
-                    y2={y}
-                    stroke="var(--border-secondary)"
-                    strokeWidth="1"
-                    strokeOpacity="0.55"
-                  />
+                  {showGrid && (
+                    <line
+                      x1={PAD_L}
+                      y1={y}
+                      x2={W - PAD_R}
+                      y2={y}
+                      stroke="var(--border-secondary)"
+                      strokeWidth="1"
+                      strokeOpacity="0.5"
+                    />
+                  )}
                   <text
                     x={W - PAD_R + 6}
                     y={y + 3.5}
@@ -551,14 +707,14 @@ export default function LiveChart({
                 <path
                   d={linePathFromSeries(indicatorsData.boll.upper.slice(indicatorsData.bollOffset), xAt, yAt)}
                   fill="none"
-                  stroke="#a78bfa"
+                  stroke="#c084fc"
                   strokeWidth="1"
                   strokeDasharray="3 3"
                 />
                 <path
                   d={linePathFromSeries(indicatorsData.boll.lower.slice(indicatorsData.bollOffset), xAt, yAt)}
                   fill="none"
-                  stroke="#a78bfa"
+                  stroke="#c084fc"
                   strokeWidth="1"
                   strokeDasharray="3 3"
                 />
@@ -603,28 +759,13 @@ export default function LiveChart({
 
             {/* Moving Average Overlays */}
             {indicatorsData.ema20 && (
-              <path
-                d={linePathFromSeries(indicatorsData.ema20, xAt, yAt)}
-                fill="none"
-                stroke="#38bdf8"
-                strokeWidth="1.4"
-              />
+              <path d={linePathFromSeries(indicatorsData.ema20, xAt, yAt)} fill="none" stroke="#38bdf8" strokeWidth="1.4" />
             )}
             {indicatorsData.ema50 && (
-              <path
-                d={linePathFromSeries(indicatorsData.ema50, xAt, yAt)}
-                fill="none"
-                stroke="#f5a623"
-                strokeWidth="1.4"
-              />
+              <path d={linePathFromSeries(indicatorsData.ema50, xAt, yAt)} fill="none" stroke="#f5a623" strokeWidth="1.4" />
             )}
             {indicatorsData.sma200 && (
-              <path
-                d={linePathFromSeries(indicatorsData.sma200, xAt, yAt)}
-                fill="none"
-                stroke="#a78bfa"
-                strokeWidth="1.4"
-              />
+              <path d={linePathFromSeries(indicatorsData.sma200, xAt, yAt)} fill="none" stroke="#a78bfa" strokeWidth="1.4" />
             )}
 
             {/* Current Price Y-axis Badge */}
@@ -679,11 +820,11 @@ export default function LiveChart({
             )}
 
             {/* Hover Crosshair */}
-            {hoverIdx !== null && series[hoverIdx] && (
+            {showCrosshair && hoverIdx !== null && series[hoverIdx] && (
               <g pointerEvents="none">
                 <line
                   x1={xAt(hoverIdx)}
-                  y1={PAD_T}
+                  y1={PAD_T - 2}
                   x2={xAt(hoverIdx)}
                   y2={PAD_T + priceH + (showRsi ? rsiGap + rsiH : 0)}
                   stroke="var(--text-tertiary)"
@@ -746,26 +887,6 @@ export default function LiveChart({
           </svg>
         )}
       </div>
-
-      {/* Compact Overlay Legend Strip */}
-      {(showEma20 || showEma50 || showSma200 || showBollinger) && (
-        <div className="mono" style={{
-          padding: '4px 10px',
-          borderTop: '1px solid var(--border-secondary)',
-          display: 'flex',
-          gap: '12px',
-          fontSize: '10px',
-          color: 'var(--text-muted)',
-          background: 'var(--bg-secondary)',
-          flexWrap: 'wrap',
-        }}>
-          {showEma20 && <span style={{ color: '#38bdf8' }}>● EMA 20</span>}
-          {showEma50 && <span style={{ color: '#f5a623' }}>● EMA 50</span>}
-          {showSma200 && <span style={{ color: '#a78bfa' }}>● SMA</span>}
-          {showBollinger && <span style={{ color: '#a78bfa' }}>┄ Bollinger(20,2)</span>}
-          <span style={{ marginLeft: 'auto' }}>{currencyPrefix} · Yahoo Finance Live</span>
-        </div>
-      )}
     </div>
   )
 }

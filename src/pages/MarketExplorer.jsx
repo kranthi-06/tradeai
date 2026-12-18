@@ -195,6 +195,7 @@ export default function MarketExplorer() {
                 symbol={activeSymbol}
                 timeframe={activeTimeframe}
                 activeIndicators={activeIndicators}
+                onToggleIndicator={toggleIndicator}
                 height={440}
               />
             ) : (
