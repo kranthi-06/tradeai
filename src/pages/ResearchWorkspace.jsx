@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react'
 import { LayoutPanelLeft, Brain, BarChart3, Newspaper, Zap, Settings } from 'lucide-react'
 import { useMarketStore, useSignalStore, useSentimentStore } from '../store'
+import LiveChart from '../components/LiveChart'
 
 const ASSETS = [
   'RELIANCE.NS', 'TCS.NS', 'INFY.NS', 'HDFCBANK.NS',
@@ -108,13 +109,13 @@ export default function ResearchWorkspace() {
         </div>
 
         {/* Center: Chart */}
-        <div style={{ background: 'var(--chart-bg)', overflow: 'hidden' }}>
-          <iframe
-            key={`${activeSymbol}-${activeTimeframe}`}
-            src={`https://s.tradingview.com/widgetembed/?frameElementId=tv_ws&symbol=NSE:${cleanSymbol}&interval=${activeTimeframe === '1d' ? 'D' : activeTimeframe === '1w' ? 'W' : 'D'}&theme=${document.documentElement.getAttribute('data-theme') === 'research-light' ? 'light' : 'dark'}&style=1&locale=en&hide_top_toolbar=0&hide_side_toolbar=0&allow_symbol_change=0&save_image=false&withdateranges=1`}
-            style={{ width: '100%', height: '100%', border: 'none' }}
-            title="TradingView Workspace"
-            loading="lazy"
+        <div style={{ background: 'var(--chart-bg)', overflow: 'hidden', minHeight: '320px' }}>
+          <LiveChart
+            symbol={activeSymbol}
+            timeframe={activeTimeframe}
+            activeIndicators={['volume', 'ema20', 'rsi']}
+            height="100%"
+            compact
           />
         </div>
 

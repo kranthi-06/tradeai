@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { useMarketStore, useSignalStore } from '../store'
 import { fetchStockInfo } from '../services/api'
+import LiveChart from '../components/LiveChart'
 
 const TIMEFRAMES = [
   { id: '1d', label: '1D' },
@@ -188,28 +189,21 @@ export default function MarketExplorer() {
           </div>
 
           {/* Chart area */}
-          <div ref={chartRef} className="nt-panel-flush" style={{ height: '400px', marginBottom: 'var(--space-4)' }}>
-            <div style={{
-              width: '100%', height: '100%',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              background: 'var(--chart-bg)',
-            }}>
-              {activeSymbol ? (
-                <iframe
-                  key={`${activeSymbol}-${activeTimeframe}`}
-                  src={`https://s.tradingview.com/widgetembed/?frameElementId=tv_chart&symbol=NSE:${cleanSymbol}&interval=${activeTimeframe === '1d' ? 'D' : activeTimeframe === '1w' ? 'W' : activeTimeframe === '1m' ? 'M' : 'D'}&theme=${document.documentElement.getAttribute('data-theme') === 'research-light' ? 'light' : 'dark'}&style=1&locale=en&toolbar_bg=transparent&enable_publishing=false&hide_top_toolbar=0&hide_side_toolbar=0&allow_symbol_change=1&save_image=false&withdateranges=1&hide_volume=false`}
-                  style={{ width: '100%', height: '100%', border: 'none', borderRadius: 'var(--radius-md)' }}
-                  title="TradingView Chart"
-                  loading="lazy"
-                />
-              ) : (
-                <div className="nt-empty-state">
-                  <BarChart3 size={32} className="nt-empty-state-icon" />
-                  <span className="nt-empty-state-title">Select an asset</span>
-                  <span className="nt-empty-state-text">Search or click on an asset above to view its chart</span>
-                </div>
-              )}
-            </div>
+          <div ref={chartRef} className="nt-panel-flush" style={{ height: '440px', marginBottom: 'var(--space-4)', overflow: 'hidden' }}>
+            {activeSymbol ? (
+              <LiveChart
+                symbol={activeSymbol}
+                timeframe={activeTimeframe}
+                activeIndicators={activeIndicators}
+                height={440}
+              />
+            ) : (
+              <div className="nt-empty-state" style={{ height: '100%' }}>
+                <BarChart3 size={32} className="nt-empty-state-icon" />
+                <span className="nt-empty-state-title">Select an asset</span>
+                <span className="nt-empty-state-text">Search or click on an asset above to view its chart</span>
+              </div>
+            )}
           </div>
         </div>
 

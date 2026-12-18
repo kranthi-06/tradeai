@@ -62,11 +62,25 @@ def score_headline(text):
     return "neutral", 0.50
 
 
-def fetch_quote(symbol, include_series=False):
+TIMEFRAME_MAP = {
+    "1d": ("1d", "5m"),
+    "1w": ("5d", "15m"),
+    "1m": ("1mo", "1h"),
+    "3m": ("3mo", "1d"),
+    "1y": ("1y", "1d"),
+    "5y": ("5y", "1wk"),
+}
+
+
+def fetch_quote(symbol, include_series=False, timeframe="1d"):
     try:
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(yahoo_symbol(symbol))}?range=1d&interval=5m"
+        tf_range, tf_interval = TIMEFRAME_MAP.get((timeframe or "1d").lower(), ("1d", "5m"))
+        url = (
+            f"https://query1.finance.yahoo.com/v8/finance/chart/"
+            f"{urllib.parse.quote(yahoo_symbol(symbol))}?range={tf_range}&interval={tf_interval}"
+        )
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=5) as response:
+        with urllib.request.urlopen(req, timeout=6) as response:
             payload = json.loads(response.read().decode("utf-8"))
         result = payload["chart"]["result"][0]
         meta = result.get("meta", {})
@@ -115,7 +129,7 @@ def fetch_quote(symbol, include_series=False):
                     "c": round(float(c), 2),
                     "v": int(v),
                 })
-            data["series"] = series[-80:]
+            data["series"] = series[-220:]
         return data
     except Exception:
         return None
@@ -140,7 +154,7 @@ def fetch_quotes_parallel(symbols):
 
 
 def build_signal(symbol, timeframe="1d"):
-    quote = fetch_quote(symbol, include_series=True)
+    quote = fetch_quote(symbol, include_series=True, timeframe=timeframe)
     if not quote:
         return None
     series = quote.pop("series", [])
